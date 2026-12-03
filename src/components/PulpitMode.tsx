@@ -27,10 +27,6 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
   }, [sermon.id, sermon.sunday.pulpitNotesFormat]);
 
   useEffect(() => {
-    setFormat(sermon.sunday.pulpitNotesFormat);
-  }, [sermon.id, sermon.sunday.pulpitNotesFormat]);
-
-  useEffect(() => {
     if (!running) return;
     const id = window.setInterval(() => setElapsed((t) => t + 1), 1000);
     return () => window.clearInterval(id);

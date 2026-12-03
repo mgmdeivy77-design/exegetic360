@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
@@ -130,7 +131,12 @@ function parseApiError(error: unknown): {status: number; message: string} {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({limit: '64kb'}));
+  const httpServer = http.createServer(app);
+  app.use(express.json({limit: '1mb'}));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ok: true});
+  });
 
   app.post('/api/audit-field', async (req, res) => {
     const body = (req.body ?? {}) as AuditRequestBody;
@@ -327,14 +333,49 @@ PRINCIPIOS INQUEBRANTABLES DE RIGOR Y NO ALUCINACIÓN:
       });
     } catch (error: unknown) {
       const mapped = parseApiError(error);
+      console.error('[audit-field error]', mapped.status, error instanceof Error ? error.message : error);
       res.status(mapped.status).json({error: mapped.message});
     }
   });
 
+  app.use(
+    '/api',
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      const errObj = err as {type?: string; status?: number; message?: string};
+      if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+        res.status(413).json({
+          error:
+            'El texto enviado supera el tamaño permitido para una sola auditoría. Reduce o divide el contenido.',
+        });
+        return;
+      }
+      if (errObj?.type === 'entity.parse.failed' || errObj?.status === 400) {
+        res.status(400).json({
+          error: 'Formato de solicitud inválido al enviar la auditoría.',
+        });
+        return;
+      }
+      console.error('[api middleware error]', errObj?.message || err);
+      res.status(500).json({
+        error: 'Error interno en el servidor de auditoría.',
+      });
+    },
+  );
+
   if (process.env.NODE_ENV !== 'production') {
     const {createServer: createViteServer} = await import('vite');
     const vite = await createViteServer({
-      server: {middlewareMode: true},
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : {server: httpServer},
+        ws: {server: httpServer},
+        watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -355,7 +396,7 @@ PRINCIPIOS INQUEBRANTABLES DE RIGOR Y NO ALUCINACIÓN:
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Exegética server running on http://0.0.0.0:${PORT}`);
   });
 }

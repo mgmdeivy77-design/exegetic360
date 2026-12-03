@@ -82,6 +82,8 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
       const response = await fetch('/api/audit-field', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
+        credentials: 'same-origin',
+        cache: 'no-store',
         body: JSON.stringify({
           stageId: req.stageId,
           fieldKey: req.fieldKey,
@@ -103,13 +105,43 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
         }),
       });
 
-      const data = (await response.json().catch(() => ({}))) as Partial<AuditResult> & {
-        error?: string;
-      };
+      const contentType = response.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const data = (
+        isJson ? await response.json().catch(() => ({})) : {}
+      ) as Partial<AuditResult> & {error?: string};
+
+      if (response.redirected || response.status === 401 || response.status === 403) {
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        throw new Error(
+          'Tu sesión en la app instalada necesita verificarse. Abre la app un momento en el navegador para iniciar sesión y vuelve a intentarlo.',
+        );
+      }
 
       if (!response.ok) {
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        if (response.status === 404 || response.status === 405) {
+          throw new Error(
+            `El servicio de auditoría no está disponible en esta versión instalada (HTTP ${response.status}). Abre la app en el navegador o actualízala para recargar el servidor.`,
+          );
+        }
+        if (response.status === 413) {
+          throw new Error(
+            'El texto enviado es demasiado extenso para auditarse en una sola solicitud.',
+          );
+        }
         throw new Error(
-          data.error || 'No se pudo completar la auditoría en este momento.',
+          `No se pudo completar la auditoría en este momento (HTTP ${response.status}). Si usas la app instalada, abre un momento el navegador para actualizar sesión y versión.`,
+        );
+      }
+
+      if (!isJson || !data.verdict) {
+        throw new Error(
+          'El servidor devolvió una respuesta inesperada. Si estás usando la app instalada, ábrela en el navegador para actualizar tu sesión.',
         );
       }
 
@@ -130,10 +162,13 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
         },
       }));
     } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Error de conexión al auditar este campo.';
+      let message = 'Error de conexión al auditar este campo.';
+      if (err instanceof TypeError) {
+        message =
+          'No se pudo contactar al servidor desde la app instalada (posible sesión vencida o bloqueo de red). Ábrela un momento en el navegador e inténtalo de nuevo.';
+      } else if (err instanceof Error && err.message) {
+        message = err.message;
+      }
       setErrors((prev) => ({...prev, [key]: message}));
     } finally {
       setLoadingMap((prev) => ({...prev, [key]: false}));
