@@ -1,0 +1,6 @@
+{
+  "name": "Exegética — Proceso Semanal",
+  "description": "Taller interactivo para la preparación de sermones expositivos basado fielmente en los 8 pasos del proceso semanal de Exegética.net.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

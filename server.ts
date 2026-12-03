@@ -1,0 +1,366 @@
+import 'dotenv/config';
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const MODEL_NAME = 'gemini-4-hydrogen';
+
+const STAGE_DISCIPLINE_GUIDES: Record<number, string> = {
+  0: 'Etapa 0 — Preparación previa (Fundamento de la serie): Evalúa lectura panorámica, trasfondo histórico-literario confiable, líneas maestras del libro completo y división lógica de perícopas.',
+  1: 'Etapa 1 — Lunes (Exégesis · Contexto): ¿Qué significaba en su contexto original? Verifica coherencia con el contexto inmediato anterior y posterior, observaciones gramaticales/textuales fieles, aportación al argumento del libro y rigor histórico-cultural.',
+  2: 'Etapa 2 — Martes (Exégesis · Estructura): Evalúa sensibilidad al género literario, relaciones lógicas/sintácticas (conectores, cláusulas principales, quiasmos) y fidelidad de los bloques de pensamiento al flujo del texto.',
+  3: 'Etapa 3 — Miércoles (Exégesis · Contenido): Evalúa semántica contextual de palabras clave (sin falacias etimológicas), claridad didáctica sin tecnicismos vacíos, diálogo sobrio con comentarios y precisión de la Idea Exegética (sujeto + complemento fieles al autor original).',
+  4: 'Etapa 4 — Jueves (Hermenéutica · Significado): ¿Qué significa hoy? Evalúa el puente hermenéutico (Explicar, Probar, Aplicar), evitando moralismo o alegorizaciones arbitrarias, manteniendo la óptica de la gracia del Evangelio y aplicación concreta.',
+  5: 'Etapa 5 — Viernes (Homilética · Bosquejo): Evalúa que la Idea Homilética conserve fielmente la verdad de la Idea Exegética en lenguaje memorable, que el propósito apunte a transformación espiritual concreta y que la trama/puntos fluyan del texto bíblico.',
+  6: 'Etapa 6 — Sábado (Homilética · Manuscrito): Evalúa calidad oral y pastoral: gancho realista, puente fiel hacia el texto, desarrollo expositivo claro, ilustraciones pertinentes que iluminen la verdad del texto, transiciones fluidas y conclusión cristocéntrica.',
+  7: 'Etapa 7 — Domingo (Predicación · Sermón): Evalúa preparación espiritual, oración alineada al mensaje del pasaje y reflexión pastoral humilde y constructiva.',
+};
+
+interface AuditContextPayload {
+  title?: unknown;
+  seriesName?: unknown;
+  biblicalBook?: unknown;
+  passage?: unknown;
+  passageText?: unknown;
+  exegeticalIdea?: unknown;
+  homileticIdea?: unknown;
+  sermonPurpose?: unknown;
+  extraContext?: unknown;
+}
+
+interface AuditRequestBody {
+  stageId?: unknown;
+  fieldKey?: unknown;
+  fieldLabel?: unknown;
+  fieldGuidance?: unknown;
+  fieldValue?: unknown;
+  allowApply?: unknown;
+  context?: AuditContextPayload;
+}
+
+function clampString(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.trim().slice(0, maxLen);
+}
+
+function getAiClient(): GoogleGenAI | null {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error: unknown) {
+      lastError = error;
+      const status =
+        typeof error === 'object' && error !== null && 'status' in error
+          ? Number((error as {status?: unknown}).status)
+          : 0;
+      const isRetryable = status === 429 || status === 503 || status === 500 || status === 0;
+      if (!isRetryable || attempt === maxRetries) {
+        throw error;
+      }
+      const delayMs = 600 * Math.pow(2, attempt);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastError;
+}
+
+function parseApiError(error: unknown): {status: number; message: string} {
+  const rawMessage =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : 'Error inesperado al consultar el servicio de IA.';
+
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? Number((error as {status?: unknown}).status)
+      : 500;
+
+  if (
+    status === 400 ||
+    status === 403 ||
+    rawMessage.includes('API_KEY_INVALID') ||
+    rawMessage.includes('PERMISSION_DENIED')
+  ) {
+    return {
+      status: 403,
+      message:
+        'La clave GEMINI_API_KEY configurada no es válida o no tiene permisos. Verifica tu clave en Settings > Secrets.',
+    };
+  }
+  if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+    return {
+      status: 429,
+      message:
+        'Se alcanzó temporalmente el límite de solicitudes de Gemini. Espera unos segundos e inténtalo de nuevo.',
+    };
+  }
+  if (status === 404 || rawMessage.includes('NOT_FOUND')) {
+    return {
+      status: 502,
+      message: `El modelo configurado (${MODEL_NAME}) no estuvo disponible en este momento.`,
+    };
+  }
+  return {
+    status: status >= 400 && status < 600 ? status : 500,
+    message: 'No se pudo completar la auditoría con IA en este momento. Inténtalo de nuevo.',
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({limit: '64kb'}));
+
+  app.post('/api/audit-field', async (req, res) => {
+    const body = (req.body ?? {}) as AuditRequestBody;
+
+    const stageId =
+      typeof body.stageId === 'number' &&
+      Number.isInteger(body.stageId) &&
+      body.stageId >= 0 &&
+      body.stageId <= 7
+        ? body.stageId
+        : null;
+    const fieldKey = clampString(body.fieldKey, 120);
+    const fieldLabel = clampString(body.fieldLabel, 220);
+    const fieldGuidance = clampString(body.fieldGuidance, 600);
+    const fieldValue = clampString(body.fieldValue, 12000);
+    const allowApply = Boolean(body.allowApply);
+
+    if (stageId === null || !fieldKey || !fieldLabel || !fieldValue) {
+      res.status(400).json({
+        error: 'Faltan datos obligatorios o el campo está vacío para auditar.',
+      });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'No se detectó GEMINI_API_KEY en el servidor. Configura tu clave en el panel Settings > Secrets para activar la auditoría IA.',
+      });
+      return;
+    }
+
+    const ctx = (body.context && typeof body.context === 'object' ? body.context : {}) as AuditContextPayload;
+    const sermonTitle = clampString(ctx.title, 200);
+    const seriesName = clampString(ctx.seriesName, 200);
+    const biblicalBook = clampString(ctx.biblicalBook, 120);
+    const passage = clampString(ctx.passage, 160);
+    const passageText = clampString(ctx.passageText, 5000);
+    const exegeticalIdea = clampString(ctx.exegeticalIdea, 1200);
+    const homileticIdea = clampString(ctx.homileticIdea, 1200);
+    const sermonPurpose = clampString(ctx.sermonPurpose, 1000);
+    const extraContext = clampString(ctx.extraContext, 2000);
+
+    const systemInstruction = `Eres un asesor de exégesis bíblica, hermenéutica y homilética expositiva (metodología semanal de Exegética.net).
+Tu misión es auditar el borrador escrito por el predicador en un área específica para ayudarle a construir un sermón de alta calidad, pastoralmente claro y estrictamente fiel a las Escrituras.
+
+PRINCIPIOS INQUEBRANTABLES DE RIGOR Y NO ALUCINACIÓN:
+1. PROHIBIDO INVENTAR O ALUCINAR:
+   - Nunca inventes citas bíblicas, textos de versículos, términos griegos/hebreos, fechas históricas, nombres de autores/comentarios ni costumbres culturales si no estás 100% seguro de su exactitud factual.
+   - Si el predicador no incluyó el texto bíblico en el campo de pasaje o faltan datos del libro, NO supongas ni reconstruyas versículos de memoria con riesgo de error; indícale con claridad qué debe verificar directamente en su Biblia.
+   - Si el borrador menciona datos históricos, léxicos o citas externas que requieren comprobación, recomienda verificarlos en léxicos o comentarios exegéticos confiables en lugar de confirmarlos a ciegas.
+   - Si el borrador ya es correcto y fiel al texto, apruébalo con sobriedad sin inventar fallos artificiales.
+
+2. EXÉGESIS Y HERMENÉUTICA BÍBLICA OBJETIVA (MÉTODO GRAMÁTICO-HISTÓRICO):
+   - Intención autorial objetiva: El significado legítimo de un pasaje es único y objetivo: lo que el autor humano inspirado comunicó a sus destinatarios originales mediante su gramática, sintaxis, género literario y contexto histórico. Rechaza lecturas subjetivistas ("lo que este texto significa para mí") o alegorizaciones sin fundamento textual.
+   - Distinción estricta entre etapas:
+     * Etapas 1–3 (Exégesis · entonces y allá): Evalúa lo que el texto significó en su contexto original. Advierte si el predicador salta prematuramente a sermonear o aplicar al presente antes de terminar la exégesis.
+     * En estudio léxico (Etapa 3), rechaza la falacia etimológica (definir palabras por su raíz aislada o analogías modernas como "dunamis = dinamita") y la transferencia ilegítima de totalidad (importar todos los sentidos posibles de un diccionario a un solo versículo). El sentido lo define el contexto inmediato.
+     * Etapa 4 (Hermenéutica · aquí y ahora): Verifica que la aplicación brote de principios teológicos legítimamente demostrados del texto y bajo la óptica de la gracia del Evangelio (evitando moralismo legalista, textos-pretexto o promesas fuera de su contexto pactal).
+     * Etapas 5–6 (Homilética): Verifica que la Idea Homilética y los puntos del sermón mantengan fidelidad estricta a la Idea Exegética sin añadir doctrinas ajenas al pasaje.
+
+3. FORMATO DE RESPUESTA:
+   - Responde SIEMPRE en español claro, sobrio, respetuoso y concreto.
+   - Mantén la respuesta concisa y accionable (máximo 2–3 oraciones en "summary", 1–2 puntos en "strengths" y 0–3 puntos en "improvements").
+   - ${
+      allowApply
+        ? 'Incluye "suggestedRevision" SOLO cuando puedas ofrecer una redacción mejorada que se apoye exclusivamente en el texto bíblico y datos provistos por el usuario, sin inventar hechos históricos ni versículos no verificados. Si el borrador ya está "aprobado" o faltan datos objetivos que solo el predicador debe consultar en su Biblia, deja "suggestedRevision" como cadena vacía "".'
+        : 'Deja "suggestedRevision" como cadena vacía "" porque este espacio evalúa múltiples subcampos o notas de conjunto.'
+    }`;
+
+    const userPrompt = [
+      `ETAPA ACTUAL: ${STAGE_DISCIPLINE_GUIDES[stageId]}`,
+      `CAMPO A AUDITAR (${fieldKey}): ${fieldLabel}`,
+      fieldGuidance ? `CRITERIO DEL CAMPO: ${fieldGuidance}` : '',
+      '',
+      'CONTEXTO DEL SERMÓN (usa solo estos datos como base verificada del proyecto):',
+      sermonTitle ? `- Título provisional: ${sermonTitle}` : '- Título provisional: (no especificado)',
+      seriesName ? `- Serie: ${seriesName}` : '',
+      biblicalBook ? `- Libro bíblico: ${biblicalBook}` : '- Libro bíblico: (no especificado)',
+      passage ? `- Pasaje / Perícopa: ${passage}` : '- Pasaje / Perícopa: (no especificado)',
+      passageText
+        ? `- Texto bíblico pegado por el predicador:\n"""\n${passageText}\n"""`
+        : '- Texto bíblico pegado: (NO PROPORCIONADO AÚN — no inventes ni cites de memoria versículos no verificados)',
+      exegeticalIdea ? `- Idea Exegética actual: ${exegeticalIdea}` : '',
+      homileticIdea ? `- Idea Homilética actual: ${homileticIdea}` : '',
+      sermonPurpose ? `- Propósito del sermón actual: ${sermonPurpose}` : '',
+      extraContext ? `- Contexto adicional del elemento:\n${extraContext}` : '',
+      '',
+      'CONTENIDO ESCRITO POR EL PREDICADOR PARA AUDITAR:',
+      `"""\n${fieldValue}\n"""`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      const response = await generateWithRetry(() =>
+        ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            thinkingConfig: {thinkingLevel: ThinkingLevel.MEDIUM},
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                verdict: {
+                  type: Type.STRING,
+                  enum: ['aprobado', 'mejorable', 'revisar_fidelidad'],
+                  description:
+                    'aprobado si es fiel y sólido; mejorable si es fiel pero puede ser más claro o específico; revisar_fidelidad si se aparta del texto o tiene riesgo hermenéutico/teológico.',
+                },
+                scoreLabel: {
+                  type: Type.STRING,
+                  description: 'Etiqueta corta de 2 a 4 palabras sobre el estado del borrador.',
+                },
+                summary: {
+                  type: Type.STRING,
+                  description: 'Diagnóstico breve de 2 a 3 oraciones sobre fidelidad bíblica y calidad.',
+                },
+                strengths: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: '1 o 2 aciertos concretos del borrador.',
+                },
+                improvements: {
+                  type: Type.ARRAY,
+                  items: {type: Type.STRING},
+                  description: 'Hasta 3 sugerencias prácticas de mejora.',
+                },
+                suggestedRevision: {
+                  type: Type.STRING,
+                  description: 'Propuesta redactada de mejora si aplica, o cadena vacía.',
+                },
+              },
+              required: [
+                'verdict',
+                'scoreLabel',
+                'summary',
+                'strengths',
+                'improvements',
+                'suggestedRevision',
+              ],
+            },
+          },
+        }),
+      );
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        res.status(502).json({
+          error: 'La IA devolvió una respuesta vacía. Inténtalo nuevamente.',
+        });
+        return;
+      }
+
+      const parsed = JSON.parse(rawText) as {
+        verdict?: string;
+        scoreLabel?: string;
+        summary?: string;
+        strengths?: unknown;
+        improvements?: unknown;
+        suggestedRevision?: unknown;
+      };
+
+      const verdict =
+        parsed.verdict === 'aprobado' ||
+        parsed.verdict === 'mejorable' ||
+        parsed.verdict === 'revisar_fidelidad'
+          ? parsed.verdict
+          : 'mejorable';
+
+      res.json({
+        verdict,
+        scoreLabel:
+          typeof parsed.scoreLabel === 'string' && parsed.scoreLabel.trim()
+            ? parsed.scoreLabel.trim()
+            : 'Revisión completada',
+        summary:
+          typeof parsed.summary === 'string' && parsed.summary.trim()
+            ? parsed.summary.trim()
+            : 'Se revisó el contenido en relación con el pasaje bíblico y la etapa actual.',
+        strengths: Array.isArray(parsed.strengths)
+          ? parsed.strengths.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
+          : [],
+        improvements: Array.isArray(parsed.improvements)
+          ? parsed.improvements.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
+          : [],
+        suggestedRevision:
+          allowApply && typeof parsed.suggestedRevision === 'string'
+            ? parsed.suggestedRevision.trim()
+            : '',
+      });
+    } catch (error: unknown) {
+      const mapped = parseApiError(error);
+      res.status(mapped.status).json({error: mapped.message});
+    }
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const {createServer: createViteServer} = await import('vite');
+    const vite = await createViteServer({
+      server: {middlewareMode: true},
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      const indexFile = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexFile)) {
+        res.sendFile(indexFile);
+      } else {
+        res.status(404).send('Build output not found.');
+      }
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Exegética server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});
