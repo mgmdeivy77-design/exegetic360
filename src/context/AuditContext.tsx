@@ -125,8 +125,28 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
           throw new Error(data.error);
         }
         if (response.status === 404 || response.status === 405) {
+          let backendAlive = false;
+          try {
+            const healthRes = await fetch('/api/health', {
+              method: 'GET',
+              credentials: 'same-origin',
+              cache: 'no-store',
+            });
+            backendAlive = healthRes.ok;
+          } catch {
+            backendAlive = false;
+          }
+
+          const currentHost =
+            typeof window !== 'undefined' ? window.location.host : '';
+          if (!backendAlive) {
+            throw new Error(
+              `El servidor de auditoría no está activo en ${currentHost || 'esta dirección'} (HTTP ${response.status}). Si instalaste esta app desde una vista estática o un enlace compartido antiguo/inactivo, desinstala este acceso directo e instálala desde la URL activa de desarrollo o republica la app con servidor Node activo.`,
+            );
+          }
+
           throw new Error(
-            `El servicio de auditoría no está disponible en esta versión instalada (HTTP ${response.status}). Abre la app en el navegador o actualízala para recargar el servidor.`,
+            `La ruta de auditoría devolvió HTTP ${response.status} en ${currentHost || 'esta dirección'}. Recarga la página completamente para actualizar el servidor.`,
           );
         }
         if (response.status === 413) {
