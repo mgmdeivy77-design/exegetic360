@@ -1,6 +1,7 @@
 import {useState} from 'react';
-import {Check, Copy, Download, Printer} from 'lucide-react';
+import {Check, Copy, Download, Loader2, Presentation, Printer} from 'lucide-react';
 import {SermonProject} from '../types/sermon';
+import {exportSermonToPptx} from '../utils/exportPptx';
 
 interface DocumentViewProps {
   sermon: SermonProject;
@@ -114,6 +115,8 @@ function buildMarkdown(sermon: SermonProject, includeExegesis: boolean): string 
 export function DocumentView({sermon}: DocumentViewProps) {
   const [scope, setScope] = useState<'sermon' | 'complete'>('sermon');
   const [copied, setCopied] = useState(false);
+  const [exportingPptx, setExportingPptx] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handleCopyMarkdown = async () => {
     const md = buildMarkdown(sermon, scope === 'complete');
@@ -146,6 +149,18 @@ export function DocumentView({sermon}: DocumentViewProps) {
     a.download = `${slug}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportPptx = async () => {
+    setExportError(null);
+    setExportingPptx(true);
+    try {
+      await exportSermonToPptx(sermon, scope === 'complete');
+    } catch {
+      setExportError('No se pudo generar la presentación PowerPoint (.pptx). Inténtalo de nuevo.');
+    } finally {
+      setExportingPptx(false);
+    }
   };
 
   return (
@@ -200,6 +215,19 @@ export function DocumentView({sermon}: DocumentViewProps) {
           </button>
           <button
             type="button"
+            disabled={exportingPptx}
+            onClick={handleExportPptx}
+            className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-medium rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-60 whitespace-nowrap"
+          >
+            {exportingPptx ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Presentation className="h-3.5 w-3.5" />
+            )}
+            {exportingPptx ? 'Generando .pptx...' : 'PowerPoint (.pptx)'}
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
             className="inline-flex items-center gap-1.5 min-h-[42px] px-4 py-2 text-xs font-semibold rounded-xl bg-[var(--accent)] text-[var(--accent-contrast)] hover:bg-[var(--accent-hover)] whitespace-nowrap"
           >
@@ -208,6 +236,12 @@ export function DocumentView({sermon}: DocumentViewProps) {
           </button>
         </div>
       </div>
+
+      {exportError && (
+        <div className="no-print rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-2.5 text-xs text-[var(--danger)]">
+          {exportError}
+        </div>
+      )}
 
       {/* Compiled Editorial Document */}
       <article className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 sm:p-10 space-y-8">
