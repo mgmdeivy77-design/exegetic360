@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {ChevronDown, ChevronUp, X} from 'lucide-react';
 import {DocumentView} from './components/DocumentView';
+import {ErrorBoundary} from './components/ErrorBoundary';
 import {Header} from './components/Header';
 import {MobileBottomNav} from './components/MobileBottomNav';
 import {OfflineBanner} from './components/OfflineBanner';
@@ -23,6 +24,7 @@ import {
   createEmptySermon,
   getMaxUnlockedStage,
   INITIAL_SAMPLE_SERMON,
+  normalizeSermon,
   STAGES,
 } from './data/methodology';
 import {THEMES, ThemeId} from './data/themes';
@@ -38,7 +40,7 @@ function loadInitialSermons(): SermonProject[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed.map((item) => normalizeSermon(item));
       }
     }
   } catch {
@@ -55,18 +57,20 @@ function loadInitialTheme(): ThemeId {
   return 'papel';
 }
 
-export default function App() {
-  const [sermons, setSermons] = useState<SermonProject[]>(loadInitialSermons);
+interface AppContentProps {
+  sermons: SermonProject[];
+  setSermons: React.Dispatch<React.SetStateAction<SermonProject[]>>;
+}
+
+function AppContent({sermons, setSermons}: AppContentProps) {
   const [activeSermonId, setActiveSermonId] = useState<string>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
-    const list = loadInitialSermons();
-    if (saved && list.some((s) => s.id === saved)) return saved;
-    return list[0].id;
+    if (saved && sermons.some((s) => s.id === saved)) return saved;
+    return sermons[0].id;
   });
   const [activeStage, setActiveStage] = useState<StageId>(() => {
-    const list = loadInitialSermons();
     const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
-    const initial = list.find((s) => s.id === saved) ?? list[0];
+    const initial = sermons.find((s) => s.id === saved) ?? sermons[0];
     return getMaxUnlockedStage(initial);
   });
   const [activeView, setActiveView] = useState<AppView>('series');
@@ -94,14 +98,6 @@ export default function App() {
   }, [activeTheme]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_SERMONS, JSON.stringify(sermons));
-    } catch {
-      // Ignore quota errors cleanly
-    }
-  }, [sermons]);
-
-  useEffect(() => {
     localStorage.setItem(STORAGE_KEY_ACTIVE, activeSermonId);
   }, [activeSermonId]);
 
@@ -127,11 +123,13 @@ export default function App() {
 
   const updateActiveSermon = (updater: (prev: SermonProject) => SermonProject) => {
     setSermons((prevList) =>
-      prevList.map((item) =>
-        item.id === activeSermon.id
-          ? {...updater(item), updatedAt: new Date().toISOString()}
-          : item,
-      ),
+      prevList.map((item) => {
+        if (item.id !== activeSermon.id) return item;
+        return {
+          ...updater(item),
+          updatedAt: new Date().toISOString(),
+        };
+      }),
     );
   };
 
@@ -217,19 +215,19 @@ export default function App() {
 
     setSermons((prev) => [
       created,
-      ...prev.map((s) =>
-        s.id === activeSermon.id
-          ? {
-              ...s,
-              prep: {
-                ...s.prep,
-                pericopes: s.prep.pericopes.map((p) =>
-                  p.id === pericope.id ? {...p, linkedSermonId: created.id} : p,
-                ),
-              },
-            }
-          : s,
-      ),
+      ...prev.map((s) => {
+        if (s.id !== activeSermon.id) return s;
+        return {
+          ...s,
+          updatedAt: new Date().toISOString(),
+          prep: {
+            ...s.prep,
+            pericopes: s.prep.pericopes.map((p) =>
+              p.id === pericope.id ? {...p, linkedSermonId: created.id} : p,
+            ),
+          },
+        };
+      }),
     ]);
     setActiveSermonId(created.id);
     setActiveStage(getMaxUnlockedStage(created));
@@ -267,38 +265,13 @@ export default function App() {
       const existingIds = new Set(prev.map((s) => s.id));
       const normalized = imported
         .filter((s) => !existingIds.has(s.id))
-        .map((item) => {
-          const base = createEmptySermon({
-            id: item.id,
-            title: item.title,
-            seriesName: item.seriesName,
-            biblicalBook: item.biblicalBook,
-            passage: item.passage,
-            passageText: item.passageText,
-            targetDate: item.targetDate,
-          });
-          return {
-            ...base,
-            ...item,
-            completedTasks: {...base.completedTasks, ...(item.completedTasks || {})},
-            reachedMilestones: {...base.reachedMilestones, ...(item.reachedMilestones || {})},
-            prep: {...base.prep, ...(item.prep || {})},
-            monday: {...base.monday, ...(item.monday || {})},
-            tuesday: {...base.tuesday, ...(item.tuesday || {})},
-            wednesday: {...base.wednesday, ...(item.wednesday || {})},
-            thursday: {...base.thursday, ...(item.thursday || {})},
-            friday: {...base.friday, ...(item.friday || {})},
-            saturday: {...base.saturday, ...(item.saturday || {})},
-            sunday: {...base.sunday, ...(item.sunday || {})},
-          };
-        });
+        .map((item) => normalizeSermon(item));
       return [...normalized, ...prev];
     });
   };
 
   return (
-    <AuditProvider>
-      <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-150">
+    <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-150">
       <Header
         activeView={activeView}
         onChangeView={setActiveView}
@@ -685,11 +658,30 @@ export default function App() {
             Basado en el proceso semanal de preparación de sermones de Exegética.net
           </span>
           <span>
-            PWA con guardado automático local y soporte sin conexión
+            PWA con guardado local y soporte sin conexión
           </span>
         </div>
       </footer>
-      </div>
-    </AuditProvider>
+    </div>
+  );
+}
+
+export default function App() {
+  const [sermons, setSermons] = useState<SermonProject[]>(loadInitialSermons);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_SERMONS, JSON.stringify(sermons));
+    } catch {
+      // Ignore quota errors cleanly
+    }
+  }, [sermons]);
+
+  return (
+    <ErrorBoundary>
+      <AuditProvider>
+        <AppContent sermons={sermons} setSermons={setSermons} />
+      </AuditProvider>
+    </ErrorBoundary>
   );
 }

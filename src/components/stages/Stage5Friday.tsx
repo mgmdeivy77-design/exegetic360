@@ -1,5 +1,8 @@
 import {ArrowDown, ArrowUp, Download, Plus, Sparkles, Trash2} from 'lucide-react';
+import {CoherenceAuditCard} from '../CoherenceAuditCard';
+import {ExegeticalReferencePanel} from '../ExegeticalReferencePanel';
 import {FieldAuditPanel, FieldAuditTrigger} from '../FieldAuditBox';
+import {SermonTimingSummary} from '../SermonTimingSummary';
 import {PLOT_TYPES} from '../../data/methodology';
 import {HomileticPoint, SermonProject} from '../../types/sermon';
 
@@ -111,6 +114,18 @@ export function Stage5Friday({sermon, onUpdate}: Stage5FridayProps) {
 
   return (
     <div className="space-y-8">
+      <ExegeticalReferencePanel sermon={sermon} defaultOpen={true} />
+
+      <SermonTimingSummary
+        sermon={sermon}
+        onChangeTargetMinutes={(minutes) =>
+          onUpdate((prev) => ({
+            ...prev,
+            sunday: {...prev.sunday, targetDurationMinutes: minutes},
+          }))
+        }
+      />
+
       {/* Comparativa Idea Exegética -> Idea Homilética */}
       <section className="border-t border-[var(--border-hairline)] pt-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -392,6 +407,8 @@ export function Stage5Friday({sermon, onUpdate}: Stage5FridayProps) {
           ))}
         </div>
       </section>
+
+      <CoherenceAuditCard sermon={sermon} />
     </div>
   );
 }

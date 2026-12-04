@@ -95,6 +95,28 @@ export function Stage7Sunday({
             </button>
           </div>
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">
+            Duración objetivo en el púlpito:
+          </span>
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1">
+            {[25, 30, 35, 45, 50].map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                onClick={() => updateSunday('targetDurationMinutes', mins)}
+                className={`min-h-[34px] px-2.5 py-1 font-mono-tabular text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
+                  (sunday.targetDurationMinutes || 35) === mins
+                    ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {mins} min
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       {/* D2. Ensayo en voz alta y cronómetro */}

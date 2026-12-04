@@ -10,7 +10,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-4-hydrogen';
+const PRIMARY_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 
 const STAGE_DISCIPLINE_GUIDES: Record<number, string> = {
   0: 'Etapa 0 — Preparación previa (Fundamento de la serie): Evalúa lectura panorámica, trasfondo histórico-literario confiable, líneas maestras del libro completo y división lógica de perícopas.',
@@ -63,7 +64,7 @@ function getAiClient(): GoogleGenAI | null {
   });
 }
 
-async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 1): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -78,7 +79,7 @@ async function generateWithRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promi
       if (!isRetryable || attempt === maxRetries) {
         throw error;
       }
-      const delayMs = 600 * Math.pow(2, attempt);
+      const delayMs = 500 * Math.pow(2, attempt);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
@@ -105,7 +106,7 @@ function parseApiError(error: unknown): {status: number; message: string} {
     rawMessage.includes('PERMISSION_DENIED')
   ) {
     return {
-      status: 403,
+      status: 422,
       message:
         'La clave GEMINI_API_KEY configurada no es válida o no tiene permisos. Verifica tu clave en Settings > Secrets.',
     };
@@ -119,12 +120,28 @@ function parseApiError(error: unknown): {status: number; message: string} {
   }
   if (status === 404 || rawMessage.includes('NOT_FOUND')) {
     return {
-      status: 502,
-      message: `El modelo configurado (${MODEL_NAME}) no estuvo disponible en este momento.`,
+      status: 500,
+      message: `El modelo configurado (${PRIMARY_MODEL}) no estuvo disponible en este momento.`,
     };
   }
+  if (status === 503 || status === 502 || status === 504 || rawMessage.includes('UNAVAILABLE')) {
+    return {
+      status: 500,
+      message:
+        'El servicio de IA tiene alta demanda temporal en este momento. Espera unos segundos e inténtalo nuevamente.',
+    };
+  }
+  const safeStatus =
+    status >= 400 &&
+    status < 600 &&
+    status !== 403 &&
+    status !== 502 &&
+    status !== 503 &&
+    status !== 504
+      ? status
+      : 500;
   return {
-    status: status >= 400 && status < 600 ? status : 500,
+    status: safeStatus,
     message: 'No se pudo completar la auditoría con IA en este momento. Inténtalo de nuevo.',
   };
 }
@@ -163,7 +180,7 @@ async function startServer() {
 
     const ai = getAiClient();
     if (!ai) {
-      res.status(503).json({
+      res.status(500).json({
         error:
           'No se detectó GEMINI_API_KEY en el servidor. Configura tu clave en el panel Settings > Secrets para activar la auditoría IA.',
       });
@@ -232,63 +249,89 @@ PRINCIPIOS INQUEBRANTABLES DE RIGOR Y NO ALUCINACIÓN:
       .filter(Boolean)
       .join('\n');
 
+    const auditSchema = {
+      type: Type.OBJECT,
+      properties: {
+        verdict: {
+          type: Type.STRING,
+          enum: ['aprobado', 'mejorable', 'revisar_fidelidad'],
+          description:
+            'aprobado si es fiel y sólido; mejorable si es fiel pero puede ser más claro o específico; revisar_fidelidad si se aparta del texto o tiene riesgo hermenéutico/teológico.',
+        },
+        scoreLabel: {
+          type: Type.STRING,
+          description: 'Etiqueta corta de 2 a 4 palabras sobre el estado del borrador.',
+        },
+        summary: {
+          type: Type.STRING,
+          description: 'Diagnóstico breve de 2 a 3 oraciones sobre fidelidad bíblica y calidad.',
+        },
+        strengths: {
+          type: Type.ARRAY,
+          items: {type: Type.STRING},
+          description: '1 o 2 aciertos concretos del borrador.',
+        },
+        improvements: {
+          type: Type.ARRAY,
+          items: {type: Type.STRING},
+          description: 'Hasta 3 sugerencias prácticas de mejora.',
+        },
+        suggestedRevision: {
+          type: Type.STRING,
+          description: 'Propuesta redactada de mejora si aplica, o cadena vacía.',
+        },
+      },
+      required: [
+        'verdict',
+        'scoreLabel',
+        'summary',
+        'strengths',
+        'improvements',
+        'suggestedRevision',
+      ],
+    };
+
+    const callAuditModel = (model: string) =>
+      ai.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          ...(model === PRIMARY_MODEL
+            ? {thinkingConfig: {thinkingLevel: ThinkingLevel.MEDIUM}}
+            : {}),
+          responseMimeType: 'application/json',
+          responseSchema: auditSchema,
+        },
+      });
+
     try {
-      const response = await generateWithRetry(() =>
-        ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: userPrompt,
-          config: {
-            systemInstruction,
-            thinkingConfig: {thinkingLevel: ThinkingLevel.MEDIUM},
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                verdict: {
-                  type: Type.STRING,
-                  enum: ['aprobado', 'mejorable', 'revisar_fidelidad'],
-                  description:
-                    'aprobado si es fiel y sólido; mejorable si es fiel pero puede ser más claro o específico; revisar_fidelidad si se aparta del texto o tiene riesgo hermenéutico/teológico.',
-                },
-                scoreLabel: {
-                  type: Type.STRING,
-                  description: 'Etiqueta corta de 2 a 4 palabras sobre el estado del borrador.',
-                },
-                summary: {
-                  type: Type.STRING,
-                  description: 'Diagnóstico breve de 2 a 3 oraciones sobre fidelidad bíblica y calidad.',
-                },
-                strengths: {
-                  type: Type.ARRAY,
-                  items: {type: Type.STRING},
-                  description: '1 o 2 aciertos concretos del borrador.',
-                },
-                improvements: {
-                  type: Type.ARRAY,
-                  items: {type: Type.STRING},
-                  description: 'Hasta 3 sugerencias prácticas de mejora.',
-                },
-                suggestedRevision: {
-                  type: Type.STRING,
-                  description: 'Propuesta redactada de mejora si aplica, o cadena vacía.',
-                },
-              },
-              required: [
-                'verdict',
-                'scoreLabel',
-                'summary',
-                'strengths',
-                'improvements',
-                'suggestedRevision',
-              ],
-            },
-          },
-        }),
-      );
+      let response;
+      try {
+        response = await generateWithRetry(() => callAuditModel(PRIMARY_MODEL), 1);
+      } catch (primaryErr: unknown) {
+        const primaryStatus =
+          typeof primaryErr === 'object' && primaryErr !== null && 'status' in primaryErr
+            ? Number((primaryErr as {status?: unknown}).status)
+            : 0;
+        const canFallback =
+          primaryStatus === 503 ||
+          primaryStatus === 500 ||
+          primaryStatus === 429 ||
+          primaryStatus === 404 ||
+          primaryStatus === 0;
+        if (!canFallback) {
+          throw primaryErr;
+        }
+        console.warn(
+          `[audit-field fallback] ${PRIMARY_MODEL} status=${primaryStatus}, trying ${FALLBACK_MODEL}`,
+        );
+        response = await callAuditModel(FALLBACK_MODEL);
+      }
 
       const rawText = (response.text ?? '').trim();
       if (!rawText) {
-        res.status(502).json({
+        res.status(500).json({
           error: 'La IA devolvió una respuesta vacía. Inténtalo nuevamente.',
         });
         return;
@@ -334,6 +377,171 @@ PRINCIPIOS INQUEBRANTABLES DE RIGOR Y NO ALUCINACIÓN:
     } catch (error: unknown) {
       const mapped = parseApiError(error);
       console.error('[audit-field error]', mapped.status, error instanceof Error ? error.message : error);
+      res.status(mapped.status).json({error: mapped.message});
+    }
+  });
+
+  app.post('/api/audit-coherence', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const title = clampString(body.title, 240);
+    const biblicalBook = clampString(body.biblicalBook, 120);
+    const passage = clampString(body.passage, 160);
+    const passageText = clampString(body.passageText, 6000);
+    const exegeticalIdea = clampString(body.exegeticalIdea, 2000);
+    const tuesdayBlocks = clampString(body.tuesdayBlocks, 3000);
+    const thursdayPoints = clampString(body.thursdayPoints, 3000);
+    const homileticIdea = clampString(body.homileticIdea, 2000);
+    const sermonPurpose = clampString(body.sermonPurpose, 2000);
+    const plotType = clampString(body.plotType, 240);
+    const fridayPoints = clampString(body.fridayPoints, 8000);
+    const saturdayIntro = clampString(body.saturdayIntro, 3000);
+    const saturdayConclusion = clampString(body.saturdayConclusion, 3000);
+
+    if (!homileticIdea && !fridayPoints) {
+      res.status(400).json({
+        error: 'Redacta primero la Idea Homilética o al menos un punto del bosquejo para auditar la coherencia integral.',
+      });
+      return;
+    }
+
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(500).json({
+        error:
+          'No se detectó GEMINI_API_KEY en el servidor. Configura tu clave en el panel Settings > Secrets para activar la auditoría IA.',
+      });
+      return;
+    }
+
+    const systemInstruction = `Eres un auditor experto de predicación expositiva (metodología Exegética.net).
+Tu misión es realizar una AUDITORÍA CRUZADA INTEGRAL entre las etapas exegéticas/hermenéuticas (Lunes–Jueves) y el sermón homilético (Viernes–Sábado) antes de subir al púlpito.
+
+REGLAS ESTRICTAS:
+1. PROHIBIDO INVENTAR: Evalúa exclusivamente los datos provistos por el predicador. Si falta algún dato (por ejemplo, si no pegó aún el texto bíblico), adviértelo sin inventar versículos ni contenidos.
+2. VERIFICA ESTOS 4 VÍNCULOS CLAVE:
+   - ¿La Idea Homilética (Viernes) conserva el sujeto, complemento e intención del autor de la Idea Exegética (Miércoles)?
+   - ¿Los puntos homiléticos (Viernes) cubren los bloques estructurales del pasaje (Martes) y el puente hermenéutico (Jueves), o quedó algún bloque bíblico importante sin cubrir?
+   - ¿Hay algún punto, subpunto o llamado en Viernes/Sábado que introduzca moralismo, alegoría o doctrina ajena al pasaje?
+   - ¿La introducción y la conclusión (Sábado) sirven directamente a la Idea Homilética sin abrir temas nuevos al cierre?
+3. Responde en español claro, pastoral, conciso y accionable.`;
+
+    const userPrompt = [
+      `PROYECTO: ${title || '(sin título)'} | Libro: ${biblicalBook || '(no indicado)'} | Pasaje: ${passage || '(no indicado)'}`,
+      passageText
+        ? `TEXTO BÍBLICO PEGADO:\n"""\n${passageText}\n"""`
+        : 'TEXTO BÍBLICO PEGADO: (no proporcionado aún)',
+      tuesdayBlocks ? `BLOQUES ESTRUCTURALES (MARTES):\n${tuesdayBlocks}` : 'BLOQUES (MARTES): (sin bloques aún)',
+      exegeticalIdea ? `IDEA EXEGÉTICA (MIÉRCOLES):\n${exegeticalIdea}` : 'IDEA EXEGÉTICA (MIÉRCOLES): (sin redactar aún)',
+      thursdayPoints ? `PUENTE HERMENÉUTICO (JUEVES):\n${thursdayPoints}` : 'PUENTE HERMENÉUTICO (JUEVES): (sin redactar aún)',
+      `TRAMA HOMILÉTICA: ${plotType || '(no especificada)'}`,
+      homileticIdea ? `IDEA HOMILÉTICA (VIERNES):\n${homileticIdea}` : 'IDEA HOMILÉTICA (VIERNES): (pendiente)',
+      sermonPurpose ? `PROPÓSITO DEL SERMÓN (VIERNES):\n${sermonPurpose}` : '',
+      fridayPoints ? `PUNTOS Y DESARROLLO (VIERNES–SÁBADO):\n${fridayPoints}` : '',
+      saturdayIntro ? `INTRODUCCIÓN (SÁBADO):\n${saturdayIntro}` : '',
+      saturdayConclusion ? `CONCLUSIÓN Y LLAMADO (SÁBADO):\n${saturdayConclusion}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const coherenceSchema = {
+      type: Type.OBJECT,
+      properties: {
+        overallVerdict: {
+          type: Type.STRING,
+          enum: ['coherente', 'ajustes_menores', 'revisar_fidelidad'],
+        },
+        scoreLabel: {type: Type.STRING},
+        summary: {type: Type.STRING},
+        exegeticalAlignment: {type: Type.STRING},
+        coveredBlocks: {type: Type.ARRAY, items: {type: Type.STRING}},
+        gapsOrDrift: {type: Type.ARRAY, items: {type: Type.STRING}},
+        actionItems: {type: Type.ARRAY, items: {type: Type.STRING}},
+      },
+      required: [
+        'overallVerdict',
+        'scoreLabel',
+        'summary',
+        'exegeticalAlignment',
+        'coveredBlocks',
+        'gapsOrDrift',
+        'actionItems',
+      ],
+    };
+
+    const callModel = (model: string) =>
+      ai.models.generateContent({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction,
+          ...(model === PRIMARY_MODEL
+            ? {thinkingConfig: {thinkingLevel: ThinkingLevel.MEDIUM}}
+            : {}),
+          responseMimeType: 'application/json',
+          responseSchema: coherenceSchema,
+        },
+      });
+
+    try {
+      let response;
+      try {
+        response = await generateWithRetry(() => callModel(PRIMARY_MODEL), 1);
+      } catch (primaryErr: unknown) {
+        const primaryStatus =
+          typeof primaryErr === 'object' && primaryErr !== null && 'status' in primaryErr
+            ? Number((primaryErr as {status?: unknown}).status)
+            : 0;
+        const canFallback =
+          primaryStatus === 503 ||
+          primaryStatus === 500 ||
+          primaryStatus === 429 ||
+          primaryStatus === 404 ||
+          primaryStatus === 0;
+        if (!canFallback) throw primaryErr;
+        console.warn(
+          `[audit-coherence fallback] ${PRIMARY_MODEL} status=${primaryStatus}, trying ${FALLBACK_MODEL}`,
+        );
+        response = await callModel(FALLBACK_MODEL);
+      }
+
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        res.status(500).json({error: 'La IA devolvió una respuesta vacía. Inténtalo nuevamente.'});
+        return;
+      }
+
+      const parsed = JSON.parse(rawText) as Record<string, unknown>;
+      const verdict =
+        parsed.overallVerdict === 'coherente' ||
+        parsed.overallVerdict === 'ajustes_menores' ||
+        parsed.overallVerdict === 'revisar_fidelidad'
+          ? parsed.overallVerdict
+          : 'ajustes_menores';
+
+      const toStrArray = (v: unknown) =>
+        Array.isArray(v)
+          ? v.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 5)
+          : [];
+
+      res.json({
+        overallVerdict: verdict,
+        scoreLabel:
+          typeof parsed.scoreLabel === 'string' && parsed.scoreLabel.trim()
+            ? parsed.scoreLabel.trim()
+            : 'Auditoría integral completada',
+        summary:
+          typeof parsed.summary === 'string' && parsed.summary.trim()
+            ? parsed.summary.trim()
+            : 'Se evaluó la coherencia entre la exégesis y el bosquejo del sermón.',
+        exegeticalAlignment:
+          typeof parsed.exegeticalAlignment === 'string' ? parsed.exegeticalAlignment.trim() : '',
+        coveredBlocks: toStrArray(parsed.coveredBlocks),
+        gapsOrDrift: toStrArray(parsed.gapsOrDrift),
+        actionItems: toStrArray(parsed.actionItems),
+      });
+    } catch (error: unknown) {
+      const mapped = parseApiError(error);
+      console.error('[audit-coherence error]', mapped.status, error instanceof Error ? error.message : error);
       res.status(mapped.status).json({error: mapped.message});
     }
   });

@@ -1,0 +1,187 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil privado del predicador autenticado mediante Google Sign-In para habilitar sincronización multidispositivo.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID de Firebase Auth del propietario",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nombre visible del predicador",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Correo electrónico verificado del usuario",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "URL de la foto de perfil de Google",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de creación del servidor"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última actualización del servidor"
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "CloudSermon": {
+      "title": "CloudSermon",
+      "description": "Proyecto semanal de sermón expositivo sincronizado en la nube con las 8 etapas de Exegética.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identificador único del sermón",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario del sermón",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "seriesName": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "biblicalBook": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "passage": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "passageText": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "passageHighlights": {
+          "type": "array",
+          "description": "Lista acotada de marcas interactivas sobre el pasaje"
+        },
+        "targetDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "completedTasks": {
+          "type": "object",
+          "description": "Mapa booleano de tareas completadas por código"
+        },
+        "reachedMilestones": {
+          "type": "object",
+          "description": "Mapa booleano de puntos kilométricos 0..7 alcanzados"
+        },
+        "prep": {
+          "type": "object",
+          "description": "Etapa 0 — Preparación previa de la serie y libro"
+        },
+        "monday": {
+          "type": "object",
+          "description": "Etapa 1 — Lunes Contexto"
+        },
+        "tuesday": {
+          "type": "object",
+          "description": "Etapa 2 — Martes Estructura"
+        },
+        "wednesday": {
+          "type": "object",
+          "description": "Etapa 3 — Miércoles Contenido"
+        },
+        "thursday": {
+          "type": "object",
+          "description": "Etapa 4 — Jueves Significado"
+        },
+        "friday": {
+          "type": "object",
+          "description": "Etapa 5 — Viernes Bosquejo"
+        },
+        "saturday": {
+          "type": "object",
+          "description": "Etapa 6 — Sábado Manuscrito"
+        },
+        "sunday": {
+          "type": "object",
+          "description": "Etapa 7 — Domingo Sermón"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de creación del servidor"
+        },
+        "updatedAtServer": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal de última sincronización del servidor"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "seriesName",
+        "biblicalBook",
+        "passage",
+        "passageText",
+        "passageHighlights",
+        "targetDate",
+        "updatedAt",
+        "completedTasks",
+        "reachedMilestones",
+        "prep",
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+        "createdAt",
+        "updatedAtServer"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Documento privado del usuario propietario; almacena perfil e identidad verificada."
+    },
+    "/users/{userId}/sermons/{sermonId}": {
+      "schema": {
+        "$ref": "#/entities/CloudSermon"
+      },
+      "description": "Sermones semanales pertenecientes exclusivamente al usuario propietario."
+    }
+  }
+}

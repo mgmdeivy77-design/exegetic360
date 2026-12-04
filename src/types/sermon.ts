@@ -64,6 +64,17 @@ export interface HermeneuticalPoint {
   appliedSummary: string;
 }
 
+export type HighlightCategory = 'verbo' | 'conector' | 'repeticion' | 'bloque';
+
+export interface PassageHighlight {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+  category: HighlightCategory;
+  note: string;
+}
+
 export interface HomileticPoint {
   id: string;
   title: string;
@@ -81,6 +92,7 @@ export interface SermonProject {
   biblicalBook: string;
   passage: string;
   passageText: string;
+  passageHighlights: PassageHighlight[];
   targetDate: string;
   updatedAt: string;
   completedTasks: Record<string, boolean>;
@@ -154,6 +166,7 @@ export interface SermonProject {
   sunday: {
     pulpitNotesFormat: 'bosquejo' | 'manuscrito';
     rehearsalCount: number;
+    targetDurationMinutes: number;
     prayerAndPastoralBurden: string;
     postSermonReflection: string;
   };

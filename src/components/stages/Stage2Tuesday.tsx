@@ -1,8 +1,14 @@
 import {useState} from 'react';
 import {ArrowDown, ArrowRight, ArrowUp, Check, Plus, Trash2} from 'lucide-react';
 import {FieldAuditPanel, FieldAuditTrigger} from '../FieldAuditBox';
+import {PassageAnnotator} from '../PassageAnnotator';
 import {LITERARY_GENRES} from '../../data/methodology';
-import {HermeneuticalPoint, SermonProject, StructuralBlock} from '../../types/sermon';
+import {
+  HermeneuticalPoint,
+  PassageHighlight,
+  SermonProject,
+  StructuralBlock,
+} from '../../types/sermon';
 
 interface Stage2TuesdayProps {
   sermon: SermonProject;
@@ -110,6 +116,42 @@ export function Stage2Tuesday({
       onSyncBlocksToThursday();
     } else {
       setSyncSaved(true);
+    }
+  };
+
+  const handleGenerateBlocksFromHighlights = (highlights: PassageHighlight[]) => {
+    const blockMarks = highlights.filter((h) => h.category === 'bloque');
+    const sourceMarks =
+      blockMarks.length > 0
+        ? blockMarks
+        : highlights.filter((h) => h.category === 'conector');
+    if (sourceMarks.length === 0) return;
+
+    const nonBlankExisting = tuesday.blocks.filter(
+      (b) => b.verses.trim() || b.clause.trim() || b.relation.trim() || b.summary.trim(),
+    );
+    const existingClauses = new Set(
+      nonBlankExisting.map((b) => b.clause.trim().toLowerCase()),
+    );
+
+    const newBlocks: StructuralBlock[] = sourceMarks
+      .filter((m) => !existingClauses.has(m.text.trim().toLowerCase()))
+      .map((m, idx) => {
+        const leadingVerse = sermon.passageText
+          .slice(Math.max(0, m.start - 6), m.start + 12)
+          .match(/(?:^|\s)(\d{1,3})\s+/);
+        const verseHint = leadingVerse ? `v. ${leadingVerse[1]}` : '';
+        return {
+          id: `blk-${Date.now()}-${idx}`,
+          verses: verseHint,
+          clause: m.text,
+          relation: m.category === 'conector' ? 'Conector lógico' : 'Cambio de unidad / bloque',
+          summary: m.note || '',
+        };
+      });
+
+    if (newBlocks.length > 0) {
+      updateTuesday('blocks', [...nonBlankExisting, ...newBlocks]);
     }
   };
 
@@ -245,6 +287,20 @@ export function Stage2Tuesday({
             </button>
           </div>
         </div>
+
+        <PassageAnnotator
+          passage={sermon.passage}
+          passageText={sermon.passageText}
+          highlights={sermon.passageHighlights}
+          onChangeHighlights={(next) =>
+            onUpdate((prev) => ({
+              ...prev,
+              passageHighlights: next,
+            }))
+          }
+          onGenerateBlocksFromHighlights={handleGenerateBlocksFromHighlights}
+          blocksButtonLabel="Crear bloques desde marcas"
+        />
 
         <div className="space-y-3">
           {tuesday.blocks.map((block, index) => (

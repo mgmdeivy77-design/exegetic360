@@ -21,3 +21,15 @@ export interface AuditFieldRequest {
   allowApply?: boolean;
   extraContext?: string;
 }
+
+export type CoherenceVerdict = 'coherente' | 'ajustes_menores' | 'revisar_fidelidad';
+
+export interface CoherenceAuditResult {
+  overallVerdict: CoherenceVerdict;
+  scoreLabel: string;
+  summary: string;
+  exegeticalAlignment: string;
+  coveredBlocks: string[];
+  gapsOrDrift: string[];
+  actionItems: string[];
+}

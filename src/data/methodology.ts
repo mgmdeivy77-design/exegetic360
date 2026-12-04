@@ -378,8 +378,11 @@ export function createEmptySermon(partial?: Partial<SermonProject>): SermonProje
     biblicalBook: partial?.biblicalBook || '',
     passage: partial?.passage || '',
     passageText: partial?.passageText || '',
+    passageHighlights: Array.isArray(partial?.passageHighlights)
+      ? partial.passageHighlights
+      : [],
     targetDate: partial?.targetDate || new Date().toISOString().slice(0, 10),
-    updatedAt: new Date().toISOString(),
+    updatedAt: partial?.updatedAt || new Date().toISOString(),
     completedTasks: {},
     reachedMilestones: {
       0: false,
@@ -462,10 +465,53 @@ export function createEmptySermon(partial?: Partial<SermonProject>): SermonProje
     sunday: {
       pulpitNotesFormat: 'bosquejo',
       rehearsalCount: 0,
+      targetDurationMinutes: 35,
       prayerAndPastoralBurden: '',
       postSermonReflection: '',
     },
     ...partial,
+  };
+}
+
+export function normalizeSermon(item: Partial<SermonProject>): SermonProject {
+  const base = createEmptySermon({
+    id: item.id,
+    title: item.title,
+    seriesName: item.seriesName,
+    biblicalBook: item.biblicalBook,
+    passage: item.passage,
+    passageText: item.passageText,
+    passageHighlights: Array.isArray(item.passageHighlights)
+      ? item.passageHighlights
+      : [],
+    targetDate: item.targetDate,
+    updatedAt: item.updatedAt,
+  });
+  return {
+    ...base,
+    ...item,
+    passageHighlights: Array.isArray(item.passageHighlights)
+      ? item.passageHighlights
+      : [],
+    completedTasks: {...base.completedTasks, ...(item.completedTasks || {})},
+    reachedMilestones: {...base.reachedMilestones, ...(item.reachedMilestones || {})},
+    prep: {...base.prep, ...(item.prep || {})},
+    monday: {...base.monday, ...(item.monday || {})},
+    tuesday: {...base.tuesday, ...(item.tuesday || {})},
+    wednesday: {...base.wednesday, ...(item.wednesday || {})},
+    thursday: {...base.thursday, ...(item.thursday || {})},
+    friday: {...base.friday, ...(item.friday || {})},
+    saturday: {...base.saturday, ...(item.saturday || {})},
+    sunday: {
+      ...base.sunday,
+      ...(item.sunday || {}),
+      targetDurationMinutes:
+        typeof item.sunday?.targetDurationMinutes === 'number' &&
+        item.sunday.targetDurationMinutes >= 10 &&
+        item.sunday.targetDurationMinutes <= 120
+          ? item.sunday.targetDurationMinutes
+          : 35,
+    },
   };
 }
 
@@ -477,6 +523,40 @@ export const INITIAL_SAMPLE_SERMON: SermonProject = {
   passage: 'Filipenses 2:1-11',
   passageText:
     '1 Por tanto, si hay alguna consolación en Cristo, si algún consuelo de amor, si alguna comunión del Espíritu, si algún afecto entrañable, si alguna misericordia, 2 completad mi gozo, sintiendo lo mismo, teniendo el mismo amor, unánimes, sintiendo una misma cosa. 3 Nada hagáis por contienda o por vanagloria; antes bien con humildad, estimando cada uno a los demás como superiores a él mismo; 4 no mirando cada uno por lo suyo propio, sino cada cual también por lo de los otros. 5 Haya, pues, en vosotros este sentir que hubo también en Cristo Jesús, 6 el cual, siendo en forma de Dios, no estimó el ser igual a Dios como cosa a que aferrarse, 7 sino que se despojó a sí mismo, tomando forma de siervo, hecho semejante a los hombres; 8 y estando en la condición de hombre, se humilló a sí mismo, haciéndose obediente hasta la muerte, y muerte de cruz. 9 Por lo cual Dios también le exaltó hasta lo sumo, y le dio un nombre que es sobre todo nombre, 10 para que en el nombre de Jesús se doble toda rodilla de los que están en los cielos, y en la tierra, y debajo de la tierra; 11 y toda lengua confiese que Jesucristo es el Señor, para gloria de Dios Padre.',
+  passageHighlights: [
+    {
+      id: 'hl-sample-1',
+      start: 2,
+      end: 11,
+      text: 'Por tanto',
+      category: 'conector',
+      note: 'Enlaza los imperativos de 2:1-4 con la ciudadanía digna de 1:27-30.',
+    },
+    {
+      id: 'hl-sample-2',
+      start: 164,
+      end: 181,
+      text: 'completad mi gozo',
+      category: 'verbo',
+      note: 'Imperativo principal de la primera sección.',
+    },
+    {
+      id: 'hl-sample-3',
+      start: 481,
+      end: 516,
+      text: 'Haya, pues, en vosotros este sentir',
+      category: 'bloque',
+      note: 'Inicio del himno cristológico (vv. 5-11).',
+    },
+    {
+      id: 'hl-sample-4',
+      start: 854,
+      end: 865,
+      text: 'Por lo cual',
+      category: 'conector',
+      note: 'Giro divino hacia la exaltación de Cristo (vv. 9-11).',
+    },
+  ],
   targetDate: '2026-12-06',
   updatedAt: '2026-12-03T09:00:00.000Z',
   completedTasks: {
@@ -755,6 +835,7 @@ export const INITIAL_SAMPLE_SERMON: SermonProject = {
   sunday: {
     pulpitNotesFormat: 'bosquejo',
     rehearsalCount: 1,
+    targetDurationMinutes: 35,
     prayerAndPastoralBurden:
       'Señor, quebranta primero mi propia vanagloria al predicar este pasaje. Da consuelo real a quienes llegan cansados de competir y restaura relaciones heridas en nuestra congregación.',
     postSermonReflection: '',

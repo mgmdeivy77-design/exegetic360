@@ -1,0 +1,260 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+    function isNum(val) {
+      return val is int || val is float;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function hasUserProfile(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    // 3. Entity Validators
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == request.auth.uid && data.uid == userId &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() <= 200 &&
+        data.photoURL is string && data.photoURL.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrep(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'panoramicReadings', 'observationsAndQuestions', 'resourcesList',
+          'authorAndDate', 'recipientsAndCircumstances', 'bookPurposeAndTheology',
+          'masterLines', 'pericopes'
+        ]) &&
+        p.keys().hasOnly([
+          'panoramicReadings', 'observationsAndQuestions', 'resourcesList',
+          'authorAndDate', 'recipientsAndCircumstances', 'bookPurposeAndTheology',
+          'masterLines', 'pericopes'
+        ]) &&
+        isNum(p.panoramicReadings) && p.panoramicReadings >= 0 && p.panoramicReadings <= 500 &&
+        p.observationsAndQuestions is string && p.observationsAndQuestions.size() <= 10000 &&
+        p.resourcesList is string && p.resourcesList.size() <= 5000 &&
+        p.authorAndDate is string && p.authorAndDate.size() <= 5000 &&
+        p.recipientsAndCircumstances is string && p.recipientsAndCircumstances.size() <= 5000 &&
+        p.bookPurposeAndTheology is string && p.bookPurposeAndTheology.size() <= 5000 &&
+        p.masterLines is string && p.masterLines.size() <= 10000 &&
+        p.pericopes is list && p.pericopes.size() <= 50 && (p.pericopes.size() == 0 || p.pericopes[0] is map);
+    }
+
+    function isValidMonday(m) {
+      return m is map &&
+        m.keys().hasAll([
+          'precedingContext', 'followingContext', 'repeatedReadingsCount',
+          'readingObservations', 'contributionToArgument', 'contextualQuestions'
+        ]) &&
+        m.keys().hasOnly([
+          'precedingContext', 'followingContext', 'repeatedReadingsCount',
+          'readingObservations', 'contributionToArgument', 'contextualQuestions'
+        ]) &&
+        m.precedingContext is string && m.precedingContext.size() <= 10000 &&
+        m.followingContext is string && m.followingContext.size() <= 10000 &&
+        isNum(m.repeatedReadingsCount) && m.repeatedReadingsCount >= 0 && m.repeatedReadingsCount <= 500 &&
+        m.readingObservations is string && m.readingObservations.size() <= 12000 &&
+        m.contributionToArgument is string && m.contributionToArgument.size() <= 10000 &&
+        m.contextualQuestions is string && m.contextualQuestions.size() <= 10000;
+    }
+
+    function isValidTuesday(t) {
+      return t is map &&
+        t.keys().hasAll(['literaryGenre', 'genreImplications', 'literaryRelations', 'blocks']) &&
+        t.keys().hasOnly(['literaryGenre', 'genreImplications', 'literaryRelations', 'blocks']) &&
+        t.literaryGenre is string && t.literaryGenre.size() <= 200 &&
+        t.genreImplications is string && t.genreImplications.size() <= 10000 &&
+        t.literaryRelations is string && t.literaryRelations.size() <= 12000 &&
+        t.blocks is list && t.blocks.size() <= 30 && (t.blocks.size() == 0 || t.blocks[0] is map);
+    }
+
+    function isValidWednesday(w) {
+      return w is map &&
+        w.keys().hasAll([
+          'keyWords', 'commentaryNotes', 'exegeticalSubject',
+          'exegeticalComplement', 'exegeticalIdea'
+        ]) &&
+        w.keys().hasOnly([
+          'keyWords', 'commentaryNotes', 'exegeticalSubject',
+          'exegeticalComplement', 'exegeticalIdea'
+        ]) &&
+        w.keyWords is list && w.keyWords.size() <= 40 && (w.keyWords.size() == 0 || w.keyWords[0] is map) &&
+        w.commentaryNotes is string && w.commentaryNotes.size() <= 12000 &&
+        w.exegeticalSubject is string && w.exegeticalSubject.size() <= 2000 &&
+        w.exegeticalComplement is string && w.exegeticalComplement.size() <= 2000 &&
+        w.exegeticalIdea is string && w.exegeticalIdea.size() <= 3000;
+    }
+
+    function isValidThursday(th) {
+      return th is map &&
+        th.keys().hasAll(['points', 'culturalAndTheologicalNotes']) &&
+        th.keys().hasOnly(['points', 'culturalAndTheologicalNotes']) &&
+        th.points is list && th.points.size() <= 30 && (th.points.size() == 0 || th.points[0] is map) &&
+        th.culturalAndTheologicalNotes is string && th.culturalAndTheologicalNotes.size() <= 10000;
+    }
+
+    function isValidFriday(f) {
+      return f is map &&
+        f.keys().hasAll([
+          'homileticSubject', 'homileticComplement', 'homileticIdea',
+          'sermonPurpose', 'plotType', 'points'
+        ]) &&
+        f.keys().hasOnly([
+          'homileticSubject', 'homileticComplement', 'homileticIdea',
+          'sermonPurpose', 'plotType', 'points'
+        ]) &&
+        f.homileticSubject is string && f.homileticSubject.size() <= 2000 &&
+        f.homileticComplement is string && f.homileticComplement.size() <= 2000 &&
+        f.homileticIdea is string && f.homileticIdea.size() <= 3000 &&
+        f.sermonPurpose is string && f.sermonPurpose.size() <= 4000 &&
+        f.plotType is string && f.plotType.size() <= 240 &&
+        f.points is list && f.points.size() <= 20 && (f.points.size() == 0 || f.points[0] is map);
+    }
+
+    function isValidSaturday(s) {
+      return s is map &&
+        s.keys().hasAll([
+          'introductionHook', 'introductionNeedAndBridge',
+          'conclusionSummary', 'conclusionCall', 'revisionNotes'
+        ]) &&
+        s.keys().hasOnly([
+          'introductionHook', 'introductionNeedAndBridge',
+          'conclusionSummary', 'conclusionCall', 'revisionNotes'
+        ]) &&
+        s.introductionHook is string && s.introductionHook.size() <= 10000 &&
+        s.introductionNeedAndBridge is string && s.introductionNeedAndBridge.size() <= 10000 &&
+        s.conclusionSummary is string && s.conclusionSummary.size() <= 10000 &&
+        s.conclusionCall is string && s.conclusionCall.size() <= 10000 &&
+        s.revisionNotes is string && s.revisionNotes.size() <= 10000;
+    }
+
+    function isValidSunday(su) {
+      return su is map &&
+        su.keys().hasAll([
+          'pulpitNotesFormat', 'rehearsalCount', 'targetDurationMinutes',
+          'prayerAndPastoralBurden', 'postSermonReflection'
+        ]) &&
+        su.keys().hasOnly([
+          'pulpitNotesFormat', 'rehearsalCount', 'targetDurationMinutes',
+          'prayerAndPastoralBurden', 'postSermonReflection'
+        ]) &&
+        su.pulpitNotesFormat is string && su.pulpitNotesFormat in ['bosquejo', 'manuscrito'] &&
+        isNum(su.rehearsalCount) && su.rehearsalCount >= 0 && su.rehearsalCount <= 200 &&
+        isNum(su.targetDurationMinutes) && su.targetDurationMinutes >= 10 && su.targetDurationMinutes <= 120 &&
+        su.prayerAndPastoralBurden is string && su.prayerAndPastoralBurden.size() <= 10000 &&
+        su.postSermonReflection is string && su.postSermonReflection.size() <= 10000;
+    }
+
+    function isValidCloudSermon(data, sermonId, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'seriesName', 'biblicalBook', 'passage',
+          'passageText', 'passageHighlights', 'targetDate', 'updatedAt',
+          'completedTasks', 'reachedMilestones', 'prep', 'monday', 'tuesday',
+          'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+          'createdAt', 'updatedAtServer'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'seriesName', 'biblicalBook', 'passage',
+          'passageText', 'passageHighlights', 'targetDate', 'updatedAt',
+          'completedTasks', 'reachedMilestones', 'prep', 'monday', 'tuesday',
+          'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+          'createdAt', 'updatedAtServer'
+        ]) &&
+        isValidId(data.id) && data.id == sermonId &&
+        isValidId(data.ownerId) && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        data.title is string && data.title.size() <= 240 &&
+        data.seriesName is string && data.seriesName.size() <= 240 &&
+        data.biblicalBook is string && data.biblicalBook.size() <= 120 &&
+        data.passage is string && data.passage.size() <= 160 &&
+        data.passageText is string && data.passageText.size() <= 20000 &&
+        data.passageHighlights is list && data.passageHighlights.size() <= 60 &&
+          (data.passageHighlights.size() == 0 || data.passageHighlights[0] is map) &&
+        data.targetDate is string && data.targetDate.size() <= 32 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        data.completedTasks is map && data.completedTasks.size() <= 40 &&
+        data.reachedMilestones is map &&
+          data.reachedMilestones.keys().hasOnly(['0', '1', '2', '3', '4', '5', '6', '7']) &&
+        isValidPrep(data.prep) &&
+        isValidMonday(data.monday) &&
+        isValidTuesday(data.tuesday) &&
+        isValidWednesday(data.wednesday) &&
+        isValidThursday(data.thursday) &&
+        isValidFriday(data.friday) &&
+        isValidSaturday(data.saturday) &&
+        isValidSunday(data.sunday) &&
+        data.createdAt is timestamp &&
+        data.updatedAtServer is timestamp;
+    }
+
+    // 4. Master Gate: Private User Profile (PII isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isSignedIn() && isVerifiedEmail() && isValidId(userId) && isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isVerifiedEmail() && isValidId(userId) && isOwner(userId) &&
+        isValidUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      // 5. Subcollection: Sermons belonging exclusively to the owner
+      match /sermons/{sermonId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(sermonId) && isOwner(userId) &&
+          hasUserProfile(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isSignedIn() && isVerifiedEmail() && isValidId(userId) && isValidId(sermonId) && isOwner(userId) &&
+          isValidCloudSermon(incoming(), sermonId, userId) &&
+          hasUserProfile(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAtServer == request.time;
+        allow update: if isSignedIn() && isVerifiedEmail() && isValidId(userId) && isValidId(sermonId) && isOwner(userId) &&
+          isValidCloudSermon(incoming(), sermonId, userId) &&
+          hasUserProfile(userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().id == existing().id &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAtServer == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'seriesName', 'biblicalBook', 'passage', 'passageText',
+            'passageHighlights', 'targetDate', 'updatedAt', 'completedTasks',
+            'reachedMilestones', 'prep', 'monday', 'tuesday', 'wednesday',
+            'thursday', 'friday', 'saturday', 'sunday', 'updatedAtServer'
+          ]);
+        allow delete: if isSignedIn() && isVerifiedEmail() && isValidId(userId) && isValidId(sermonId) && isOwner(userId) &&
+          hasUserProfile(userId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

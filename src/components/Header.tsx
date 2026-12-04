@@ -20,7 +20,7 @@ export function Header({
 }: HeaderProps) {
   return (
     <header className="no-print sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 md:gap-8 px-4 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-3 md:gap-8 px-4 sm:px-6">
         {/* Zone 1: Single text element wordmark */}
         <button
           type="button"
@@ -61,7 +61,7 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
+        {/* Zone 3: Single primary action */}
         <div className="flex items-center shrink-0">
           <button
             type="button"

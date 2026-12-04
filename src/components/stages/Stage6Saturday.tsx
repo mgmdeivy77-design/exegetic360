@@ -1,15 +1,12 @@
+import {CoherenceAuditCard} from '../CoherenceAuditCard';
+import {ExegeticalReferencePanel} from '../ExegeticalReferencePanel';
 import {FieldAuditPanel, FieldAuditTrigger} from '../FieldAuditBox';
+import {SermonTimingSummary} from '../SermonTimingSummary';
 import {HomileticPoint, SermonProject} from '../../types/sermon';
 
 interface Stage6SaturdayProps {
   sermon: SermonProject;
   onUpdate: (updater: (prev: SermonProject) => SermonProject) => void;
-}
-
-function countWords(text: string): number {
-  const cleaned = text.trim();
-  if (!cleaned) return 0;
-  return cleaned.split(/\s+/).length;
 }
 
 const INPUT_CLASS =
@@ -45,28 +42,28 @@ export function Stage6Saturday({sermon, onUpdate}: Stage6SaturdayProps) {
     }));
   };
 
-  const allText = [
-    saturday.introductionHook,
-    saturday.introductionNeedAndBridge,
-    ...friday.points.flatMap((p) => [p.manuscriptBody, p.illustration, p.transition]),
-    saturday.conclusionSummary,
-    saturday.conclusionCall,
-  ].join(' ');
-  const totalWords = countWords(allText);
-  const estimatedMinutes = Math.max(1, Math.round(totalWords / 130));
-
   return (
     <div className="space-y-8">
-      {/* Live manuscript metrics */}
-      <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-4">
+      <ExegeticalReferencePanel sermon={sermon} defaultOpen={false} />
+
+      <SermonTimingSummary
+        sermon={sermon}
+        defaultExpanded={true}
+        onChangeTargetMinutes={(minutes) =>
+          onUpdate((prev) => ({
+            ...prev,
+            sunday: {...prev.sunday, targetDurationMinutes: minutes},
+          }))
+        }
+      />
+
+      {/* Homiletic idea anchor */}
+      <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-5 py-4">
         <div className="text-sm text-[var(--text-secondary)]">
           <span className="font-semibold text-[var(--text-primary)]">
             Idea Homilética:
           </span>{' '}
           {friday.homileticIdea || 'Pendiente de redactar en Viernes — Bosquejo'}
-        </div>
-        <div className="font-mono-tabular text-xs font-semibold text-[var(--accent)] shrink-0">
-          {totalWords} palabras · ~{estimatedMinutes} min de predicación
         </div>
       </section>
 
@@ -369,6 +366,8 @@ export function Stage6Saturday({sermon, onUpdate}: Stage6SaturdayProps) {
           onApplySuggestion={(text) => updateSaturday('revisionNotes', text)}
         />
       </section>
+
+      <CoherenceAuditCard sermon={sermon} />
     </div>
   );
 }

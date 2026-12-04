@@ -1,5 +1,11 @@
 import {useRef, useState} from 'react';
-import {Copy, Download, Search, Trash2, Upload} from 'lucide-react';
+import {
+  Copy,
+  Download,
+  Search,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import {STAGES} from '../data/methodology';
 import {ThemeId} from '../data/themes';
 import {SermonProject} from '../types/sermon';

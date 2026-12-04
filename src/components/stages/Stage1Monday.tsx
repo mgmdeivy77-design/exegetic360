@@ -1,5 +1,6 @@
 import {Minus, Plus} from 'lucide-react';
 import {FieldAuditPanel, FieldAuditTrigger} from '../FieldAuditBox';
+import {PassageAnnotator} from '../PassageAnnotator';
 import {SermonProject} from '../../types/sermon';
 
 interface Stage1MondayProps {
@@ -62,6 +63,19 @@ export function Stage1Monday({sermon, onUpdate}: Stage1MondayProps) {
           className={`mt-2.5 ${INPUT_CLASS}`}
         />
         <FieldAuditPanel sermonId={sermon.id} fieldKey="sermon.passageText" />
+        <div className="mt-4">
+          <PassageAnnotator
+            passage={sermon.passage}
+            passageText={sermon.passageText}
+            highlights={sermon.passageHighlights}
+            onChangeHighlights={(next) =>
+              onUpdate((prev) => ({
+                ...prev,
+                passageHighlights: next,
+              }))
+            }
+          />
+        </div>
       </section>
 
       {/* L1. Contexto inmediato */}
