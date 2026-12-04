@@ -168,12 +168,57 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
         isJson ? await response.json().catch(() => ({})) : {}
       ) as Partial<CoherenceAuditResult> & {error?: string};
 
-      if (!response.ok) {
+      if (response.redirected || response.status === 401 || response.status === 403) {
+        if (data.error) {
+          throw new Error(data.error);
+        }
         throw new Error(
-          data.error || `No se pudo completar la auditoría cruzada (HTTP ${response.status}).`,
+          'Tu sesión necesita verificarse. Recarga la página o ábrela en una pestaña nueva del navegador e inténtalo de nuevo.',
+        );
+      }
+
+      if (!response.ok) {
+        if (data.error) {
+          throw new Error(data.error);
+        }
+        if (response.status === 404 || response.status === 405) {
+          let backendAlive = false;
+          try {
+            const healthRes = await fetch('/api/health', {
+              method: 'GET',
+              credentials: 'same-origin',
+              cache: 'no-store',
+            });
+            backendAlive = healthRes.ok;
+          } catch {
+            backendAlive = false;
+          }
+
+          const currentHost = typeof window !== 'undefined' ? window.location.host : '';
+          if (!backendAlive) {
+            throw new Error(
+              `El servidor de auditoría no respondió en ${currentHost || 'esta dirección'} (HTTP ${response.status}). Verifica que las funciones API estén desplegadas y recarga la aplicación.`,
+            );
+          }
+          throw new Error(
+            `La ruta de auditoría cruzada devolvió HTTP ${response.status} en ${currentHost || 'esta dirección'}. Recarga la página completamente e inténtalo de nuevo.`,
+          );
+        }
+        if (response.status === 413) {
+          throw new Error(
+            'El contenido del sermón supera el tamaño máximo permitido para una auditoría cruzada.',
+          );
+        }
+        throw new Error(
+          `No se pudo completar la auditoría cruzada (HTTP ${response.status}).`,
         );
       }
       if (!isJson || !data.overallVerdict) {
+        if (nonJsonText.includes('Starting Server')) {
+          throw new Error(
+            'El servidor se está iniciando en este momento. Espera unos segundos y vuelve a intentarlo.',
+          );
+        }
         throw new Error('El servidor devolvió una respuesta inesperada. Inténtalo de nuevo.');
       }
 
@@ -195,10 +240,13 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
         },
       }));
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Error de conexión al auditar la coherencia integral.';
+      let msg = 'Error de conexión al auditar la coherencia integral.';
+      if (err instanceof TypeError) {
+        msg =
+          'No se pudo contactar al servidor desde la app instalada. Ábrela en el navegador o recarga e inténtalo de nuevo.';
+      } else if (err instanceof Error && err.message) {
+        msg = err.message;
+      }
       setCoherenceErrors((prev) => ({...prev, [sermon.id]: msg}));
     } finally {
       setCoherenceLoadingMap((prev) => ({...prev, [sermon.id]: false}));
@@ -314,7 +362,7 @@ export function AuditProvider({children}: {children: React.ReactNode}) {
             typeof window !== 'undefined' ? window.location.host : '';
           if (!backendAlive) {
             throw new Error(
-              `El servidor de auditoría no está activo en ${currentHost || 'esta dirección'} (HTTP ${response.status}). Si instalaste esta app desde una vista estática o un enlace compartido antiguo/inactivo, desinstala este acceso directo e instálala desde la URL activa de desarrollo o republica la app con servidor Node activo.`,
+              `El servidor de auditoría no está disponible en ${currentHost || 'esta dirección'} (HTTP ${response.status}). Verifica que las funciones /api estén desplegadas y recarga la aplicación.`,
             );
           }
 
