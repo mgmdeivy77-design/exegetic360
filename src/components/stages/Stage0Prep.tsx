@@ -409,12 +409,12 @@ export function Stage0Prep({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-muted)]">
-                    <th className="py-3 px-3 w-12">#</th>
-                    <th className="py-3 px-3 min-w-[140px]">Pasaje</th>
-                    <th className="py-3 px-3 min-w-[200px]">Título provisional</th>
-                    <th className="py-3 px-3 min-w-[180px]">Énfasis / Tema</th>
-                    <th className="py-3 px-3 w-[140px]">Fecha</th>
-                    <th className="py-3 px-3 w-[130px] text-right">Acciones</th>
+                    <th className="py-3 px-3 w-10">#</th>
+                    <th className="py-3 px-3 min-w-[120px]">Pasaje</th>
+                    <th className="py-3 px-3 min-w-[160px]">Título provisional</th>
+                    <th className="py-3 px-3 min-w-[150px]">Énfasis / Tema</th>
+                    <th className="py-3 px-3 w-[130px]">Fecha</th>
+                    <th className="py-3 px-3 w-[115px] text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-hairline)] text-sm">

@@ -9,10 +9,12 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
-      className="no-print fixed bottom-20 md:bottom-4 left-4 right-4 md:left-auto md:right-6 z-40 flex items-center gap-2.5 rounded-xl border border-amber-500/40 bg-amber-950/90 px-4 py-2.5 text-xs font-medium text-amber-100 shadow-lg backdrop-blur-sm md:max-w-sm"
+      className="no-print border-b border-amber-500/30 bg-amber-500/10 px-4 sm:px-6 py-2 text-xs font-medium text-amber-800 dark:text-amber-200"
     >
-      <WifiOff className="h-4 w-4 shrink-0 text-amber-300" />
-      <span>Modo sin conexión — Tus estudios siguen disponibles localmente.</span>
+      <div className="mx-auto max-w-[1440px] flex items-center gap-2">
+        <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+        <span>Modo sin conexión — Tus sermones siguen guardándose localmente.</span>
+      </div>
     </div>
   );
 }

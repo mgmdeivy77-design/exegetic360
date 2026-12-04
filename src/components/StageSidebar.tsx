@@ -33,9 +33,9 @@ export function StageSidebar({
   const maxUnlockedStage = getMaxUnlockedStage(sermon);
 
   return (
-    <aside className="w-full lg:w-[272px] shrink-0">
+    <aside className="w-full lg:w-[252px] shrink-0">
       {/* Mobile / Tablet Horizontal Stage Scroller */}
-      <div className="lg:hidden space-y-3">
+      <div className="lg:hidden space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs font-medium text-[var(--text-muted)]">
             Etapa semanal
@@ -63,7 +63,7 @@ export function StageSidebar({
                     : stage.dayLabel
                 }
                 onClick={() => onSelectStage(stage.id)}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left transition-colors shrink-0 flex items-center gap-2.5 ${
+                className={`min-h-[42px] px-3 py-1.5 rounded-xl border text-left transition-colors shrink-0 flex items-center gap-2 ${
                   isActive && isLocked
                     ? 'bg-[var(--bg-subtle)] border-[var(--accent)] text-[var(--text-primary)]'
                     : isActive
@@ -105,9 +105,9 @@ export function StageSidebar({
         </div>
       </div>
 
-      {/* Desktop Vertical Rail */}
-      <div className="hidden lg:block lg:sticky lg:top-[76px] space-y-6">
-        <div className="border-b border-[var(--border-hairline)] pb-4">
+      {/* Desktop Vertical Rail (viewport-safe max height & scroll) */}
+      <div className="hidden lg:block lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1 space-y-4">
+        <div className="border-b border-[var(--border-hairline)] pb-3">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-xs font-medium text-[var(--text-muted)]">
               Progreso semanal
@@ -142,7 +142,7 @@ export function StageSidebar({
                     : stage.dayLabel
                 }
                 onClick={() => onSelectStage(stage.id)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl transition-colors flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                className={`w-full text-left px-3 py-2 rounded-xl transition-colors flex items-center justify-between gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   isActive && isLocked
                     ? 'bg-[var(--bg-subtle)] border border-[var(--border-strong)] text-[var(--text-primary)]'
                     : isActive
@@ -173,7 +173,7 @@ export function StageSidebar({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
                     {stageDone}/{stageTotal}
                   </span>
@@ -200,7 +200,7 @@ export function StageSidebar({
           })}
         </nav>
 
-        <div className="border-t border-[var(--border-hairline)] pt-4 text-xs text-[var(--text-muted)] space-y-2">
+        <div className="border-t border-[var(--border-hairline)] pt-3 text-xs text-[var(--text-muted)] space-y-1.5">
           <p className="font-semibold text-[var(--text-secondary)]">
             Tres disciplinas clásicas
           </p>

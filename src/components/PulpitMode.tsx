@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {SermonProject} from '../types/sermon';
 
@@ -31,6 +32,7 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
   );
   const [fontScale, setFontScale] = useState<'md' | 'lg' | 'xl'>('lg');
   const [showPassage, setShowPassage] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0);
 
@@ -109,19 +111,19 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
   const remainingSeconds = targetSeconds - elapsed;
   const progressPct = Math.min(100, Math.round((elapsed / targetSeconds) * 100));
 
-  let paceLabel = `Meta ${targetMinutes} min`;
+  let paceLabel = `Meta ${targetMinutes}m`;
   let paceClass = 'text-[var(--text-muted)]';
   if (elapsed > 0) {
     if (remainingSeconds < 0) {
       const overMin = Math.ceil(Math.abs(remainingSeconds) / 60);
-      paceLabel = `+${overMin} min extra`;
+      paceLabel = `+${overMin}m`;
       paceClass = 'text-amber-600 dark:text-amber-400 font-semibold';
     } else if (remainingSeconds <= 300) {
-      paceLabel = `Últimos ${Math.max(1, Math.ceil(remainingSeconds / 60))} min`;
+      paceLabel = `${Math.max(1, Math.ceil(remainingSeconds / 60))}m`;
       paceClass = 'text-amber-600 dark:text-amber-400 font-semibold';
     } else {
       const remMin = Math.ceil(remainingSeconds / 60);
-      paceLabel = `Restan ${remMin} min`;
+      paceLabel = `-${remMin}m`;
       paceClass = 'text-[var(--success)] font-medium';
     }
   }
@@ -148,26 +150,27 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
         : 'text-xl leading-relaxed';
 
   return (
-    <div className="min-h-[calc(100vh-56px)] bg-[var(--bg-canvas)] pb-28 md:pb-14">
-      {/* Pulpit control bar */}
-      <div className="sticky top-[56px] z-20 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-md">
-        <div className="mx-auto max-w-[960px] px-4 sm:px-6 py-2.5 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
+    <div className="min-h-[calc(100vh-56px)] bg-[var(--bg-canvas)] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-14">
+      {/* Slim single-row Pulpit control bar (never blocks reading area) */}
+      <div className="sticky top-12 md:top-14 z-20 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-md">
+        <div className="mx-auto max-w-[960px] px-3 sm:px-6 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={onExit}
-                className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-2 sm:px-0 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap shrink-0"
+                aria-label="Volver al taller"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">Volver al taller</span>
+                <span className="hidden sm:inline">Taller</span>
               </button>
 
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-subtle)]">
+              <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bg-subtle)] shrink-0">
                 <button
                   type="button"
                   onClick={() => setFormat('bosquejo')}
-                  className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg whitespace-nowrap ${
+                  className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
                     format === 'bosquejo'
                       ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
                       : 'text-[var(--text-muted)]'
@@ -178,7 +181,7 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
                 <button
                   type="button"
                   onClick={() => setFormat('manuscrito')}
-                  className={`min-h-[36px] px-3 py-1 text-xs font-medium rounded-lg whitespace-nowrap ${
+                  className={`min-h-[32px] px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap ${
                     format === 'manuscrito'
                       ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
                       : 'text-[var(--text-muted)]'
@@ -189,49 +192,141 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Secondary options visible inline on lg+, tucked behind Ajustes on mobile/tablet */}
+              <div className="hidden lg:flex items-center gap-2">
+                {wakeLockSupported && (
+                  <button
+                    type="button"
+                    onClick={() => setWakeLockWanted((w) => !w)}
+                    title="Evita que la pantalla se apague durante el sermón"
+                    className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-lg border whitespace-nowrap ${
+                      wakeLockWanted && wakeLockActive
+                        ? 'border-[var(--success)]/45 bg-emerald-500/10 text-[var(--success)]'
+                        : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <Monitor className="h-3.5 w-3.5" />
+                    <span>{wakeLockWanted && wakeLockActive ? 'Pantalla fija' : 'Pantalla'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowPassage((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-lg border whitespace-nowrap ${
+                    showPassage
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>Pasaje</span>
+                </button>
+
+                <div className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] divide-x divide-[var(--border-hairline)] overflow-hidden">
+                  {(['md', 'lg', 'xl'] as const).map((sz, i) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setFontScale(sz)}
+                      className={`min-h-[36px] px-2.5 py-1 text-xs font-medium ${
+                        fontScale === sz
+                          ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                          : 'text-[var(--text-muted)] bg-[var(--bg-surface)]'
+                      }`}
+                    >
+                      {i === 0 ? 'A' : i === 1 ? 'A+' : 'A++'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Compact timer */}
+              <div className="flex items-center gap-1.5 pl-1.5 sm:pl-2 border-l border-[var(--border-hairline)]">
+                <div className="text-right leading-tight">
+                  <div className="font-mono-tabular text-xs sm:text-sm font-semibold text-[var(--text-primary)]">
+                    {formatClock(elapsed)}
+                  </div>
+                  <div className={`font-mono-tabular text-[10px] ${paceClass}`}>
+                    {paceLabel}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label={running ? 'Pausar cronómetro' : 'Iniciar cronómetro'}
+                  onClick={() => setRunning((r) => !r)}
+                  className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reiniciar cronómetro"
+                  onClick={() => {
+                    setRunning(false);
+                    setElapsed(0);
+                  }}
+                  className="hidden sm:inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                aria-expanded={controlsOpen}
+                aria-label="Opciones de lectura"
+                onClick={() => setControlsOpen((v) => !v)}
+                className={`lg:hidden inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-medium shrink-0 ${
+                  controlsOpen
+                    ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Expandable options tray on mobile/tablet (hidden by default so text stays unobstructed) */}
+          {controlsOpen && (
+            <div className="lg:hidden mt-2 pt-2 border-t border-[var(--border-hairline)] flex flex-wrap items-center gap-2">
               {wakeLockSupported && (
                 <button
                   type="button"
                   onClick={() => setWakeLockWanted((w) => !w)}
-                  title="Evita que la pantalla del celular o tablet se apague durante el sermón"
-                  className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl border whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-lg border whitespace-nowrap ${
                     wakeLockWanted && wakeLockActive
                       ? 'border-[var(--success)]/45 bg-emerald-500/10 text-[var(--success)]'
                       : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
                   }`}
                 >
                   <Monitor className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">
-                    {wakeLockWanted && wakeLockActive ? 'Pantalla fija' : 'Mantener pantalla'}
-                  </span>
-                  <span className="sm:hidden">
-                    {wakeLockWanted && wakeLockActive ? 'Fija' : 'Pantalla'}
-                  </span>
+                  <span>{wakeLockWanted && wakeLockActive ? 'Pantalla fija' : 'Mantener pantalla'}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => setShowPassage((v) => !v)}
-                className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium rounded-xl border whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 text-xs font-medium rounded-lg border whitespace-nowrap ${
                   showPassage
                     ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
                 }`}
               >
                 <BookOpen className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Texto bíblico</span>
-                <span className="sm:hidden">Pasaje</span>
+                <span>Texto bíblico</span>
               </button>
 
-              <div className="inline-flex items-center rounded-xl border border-[var(--border-hairline)] divide-x divide-[var(--border-hairline)] overflow-hidden shrink-0">
+              <div className="inline-flex items-center rounded-lg border border-[var(--border-hairline)] divide-x divide-[var(--border-hairline)] overflow-hidden">
                 {(['md', 'lg', 'xl'] as const).map((sz, i) => (
                   <button
                     key={sz}
                     type="button"
                     onClick={() => setFontScale(sz)}
-                    className={`min-h-[40px] px-2.5 py-1 text-xs font-medium ${
+                    className={`min-h-[36px] px-2.5 py-1 text-xs font-medium ${
                       fontScale === sz
                         ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
                         : 'text-[var(--text-muted)] bg-[var(--bg-surface)]'
@@ -242,99 +337,80 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
                 ))}
               </div>
 
-              <div className="flex items-center gap-1.5 pl-2 border-l border-[var(--border-hairline)] shrink-0">
-                <div className="text-right leading-tight">
-                  <div className="font-mono-tabular text-sm font-semibold text-[var(--text-primary)]">
-                    {formatClock(elapsed)}
-                  </div>
-                  <div className={`font-mono-tabular text-[11px] ${paceClass}`}>
-                    {paceLabel}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label={running ? 'Pausar cronómetro' : 'Iniciar cronómetro'}
-                  onClick={() => setRunning((r) => !r)}
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                >
-                  {running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Reiniciar cronómetro"
-                  onClick={() => {
-                    setRunning(false);
-                    setElapsed(0);
-                  }}
-                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Subtle timer progress track + one-tap section jump bar */}
-          <div className="space-y-2">
-            <div className="h-1 w-full rounded-sm bg-[var(--bg-subtle)] overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 ${
-                  remainingSeconds < 0
-                    ? 'bg-amber-500'
-                    : remainingSeconds <= 300 && elapsed > 0
-                      ? 'bg-amber-400'
-                      : 'bg-[var(--accent)]'
-                }`}
-                style={{width: `${progressPct}%`}}
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               <button
                 type="button"
-                onClick={() => jumpToSection('pulpit-top')}
-                className="min-h-[36px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+                onClick={() => {
+                  setRunning(false);
+                  setElapsed(0);
+                }}
+                className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-lg border border-[var(--border-hairline)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
-                Idea central
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Reiniciar</span>
               </button>
-              {hasIntro && (
-                <button
-                  type="button"
-                  onClick={() => jumpToSection('pulpit-intro')}
-                  className="min-h-[36px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
-                >
-                  Intro
-                </button>
-              )}
-              {sermon.friday.points.map((pt, idx) => (
-                <button
-                  key={pt.id}
-                  type="button"
-                  onClick={() => jumpToSection(`pulpit-point-${pt.id}`)}
-                  className="min-h-[36px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
-                >
-                  Punto {idx + 1}
-                </button>
-              ))}
-              {hasConclusion && (
-                <button
-                  type="button"
-                  onClick={() => jumpToSection('pulpit-conclusion')}
-                  className="min-h-[36px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
-                >
-                  Conclusión
-                </button>
-              )}
             </div>
-          </div>
+          )}
+        </div>
+
+        {/* Hairline timer progress track */}
+        <div className="h-[2px] w-full bg-[var(--bg-subtle)] overflow-hidden">
+          <div
+            className={`h-full transition-all duration-300 ${
+              remainingSeconds < 0
+                ? 'bg-amber-500'
+                : remainingSeconds <= 300 && elapsed > 0
+                  ? 'bg-amber-400'
+                  : 'bg-[var(--accent)]'
+            }`}
+            style={{width: `${progressPct}%`}}
+          />
         </div>
       </div>
 
       {/* Main Pulpit Reading Canvas */}
-      <div className="mx-auto max-w-[820px] px-5 sm:px-6 py-8 sm:py-10 space-y-10">
+      <div className="mx-auto max-w-[820px] px-5 sm:px-6 py-6 sm:py-9 space-y-8">
+        {/* Non-sticky quick-jump strip inside document flow */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <button
+            type="button"
+            onClick={() => jumpToSection('pulpit-top')}
+            className="min-h-[34px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+          >
+            Idea central
+          </button>
+          {hasIntro && (
+            <button
+              type="button"
+              onClick={() => jumpToSection('pulpit-intro')}
+              className="min-h-[34px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+            >
+              Intro
+            </button>
+          )}
+          {sermon.friday.points.map((pt, idx) => (
+            <button
+              key={pt.id}
+              type="button"
+              onClick={() => jumpToSection(`pulpit-point-${pt.id}`)}
+              className="min-h-[34px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+            >
+              Punto {idx + 1}
+            </button>
+          ))}
+          {hasConclusion && (
+            <button
+              type="button"
+              onClick={() => jumpToSection('pulpit-conclusion')}
+              className="min-h-[34px] px-3 py-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent)] whitespace-nowrap shrink-0"
+            >
+              Conclusión
+            </button>
+          )}
+        </div>
+
         <div
           id="pulpit-top"
-          className="scroll-mt-40 border-b border-[var(--border-hairline)] pb-6 space-y-2"
+          className="scroll-mt-28 border-b border-[var(--border-hairline)] pb-6 space-y-2"
         >
           <div className="font-mono-tabular text-xs font-semibold text-[var(--accent)]">
             {sermon.passage} · {sermon.targetDate}
@@ -368,7 +444,7 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
 
         {/* Introducción */}
         {hasIntro && (
-          <section id="pulpit-intro" className="scroll-mt-40 space-y-3">
+          <section id="pulpit-intro" className="scroll-mt-28 space-y-3">
             <h2 className="text-xs font-semibold tracking-wide text-[var(--text-muted)]">
               Introducción
             </h2>
@@ -391,7 +467,7 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
             <section
               key={pt.id}
               id={`pulpit-point-${pt.id}`}
-              className="scroll-mt-40 border-t border-[var(--border-hairline)] pt-8 space-y-4"
+              className="scroll-mt-28 border-t border-[var(--border-hairline)] pt-8 space-y-4"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[var(--text-primary)]">
@@ -435,7 +511,7 @@ export function PulpitMode({sermon, onExit}: PulpitModeProps) {
         {hasConclusion && (
           <section
             id="pulpit-conclusion"
-            className="scroll-mt-40 border-t border-[var(--border-hairline)] pt-8 space-y-3"
+            className="scroll-mt-28 border-t border-[var(--border-hairline)] pt-8 space-y-3"
           >
             <h2 className="text-xs font-semibold tracking-wide text-[var(--text-muted)]">
               Conclusión y llamado

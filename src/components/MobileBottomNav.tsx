@@ -26,7 +26,7 @@ export function MobileBottomNav({
       aria-label="Navegación móvil"
       className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-4 h-16 items-center">
+      <div className="grid grid-cols-4 h-14 items-center">
         {MOBILE_TABS.map(({id, label, Icon}) => {
           const isActive = activeView === id;
           return (
@@ -34,13 +34,13 @@ export function MobileBottomNav({
               key={id}
               type="button"
               onClick={() => onChangeView(id)}
-              className={`flex flex-col items-center justify-center h-full min-h-[44px] gap-1 transition-colors ${
+              className={`flex flex-col items-center justify-center h-full min-h-[44px] gap-0.5 transition-colors ${
                 isActive
                   ? 'text-[var(--accent)] font-semibold'
                   : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <Icon className="h-[18px] w-[18px]" />
               <span className="text-[11px] leading-none tracking-tight">
                 {label}
               </span>

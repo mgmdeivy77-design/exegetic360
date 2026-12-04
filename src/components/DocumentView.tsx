@@ -164,7 +164,7 @@ export function DocumentView({sermon}: DocumentViewProps) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[960px] px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-12 space-y-6 sm:space-y-8">
+    <div className="mx-auto w-full max-w-[960px] px-4 sm:px-6 py-6 sm:py-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12 space-y-6 sm:space-y-8">
       {/* Toolbar */}
       <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-5">
         <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-subtle)] self-start">
@@ -238,7 +238,7 @@ export function DocumentView({sermon}: DocumentViewProps) {
       </div>
 
       {exportError && (
-        <div className="no-print rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-2.5 text-xs text-[var(--danger)]">
+        <div className="no-print rounded-xl border border-red-400/50 bg-red-500/10 px-4 py-2.5 text-xs text-red-600 dark:text-red-300">
           {exportError}
         </div>
       )}

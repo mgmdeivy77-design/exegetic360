@@ -5,11 +5,13 @@ import {THEMES, ThemeId} from '../data/themes';
 interface ThemeSelectorProps {
   activeTheme: ThemeId;
   onSelectTheme: (theme: ThemeId) => void;
+  menuAlign?: 'right' | 'responsive';
 }
 
 export function ThemeSelector({
   activeTheme,
   onSelectTheme,
+  menuAlign = 'right',
 }: ThemeSelectorProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -24,11 +26,23 @@ export function ThemeSelector({
         setOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open]);
 
   const current = THEMES.find((t) => t.id === activeTheme) ?? THEMES[0];
+
+  const alignClasses =
+    menuAlign === 'responsive'
+      ? 'left-0 md:left-auto md:right-0'
+      : 'right-0';
 
   return (
     <div ref={containerRef} className="relative">
@@ -46,7 +60,7 @@ export function ThemeSelector({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-xl z-50 space-y-1"
+          className={`absolute ${alignClasses} mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-xl z-50 space-y-1`}
         >
           <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--text-muted)]">
             Apariencia del taller

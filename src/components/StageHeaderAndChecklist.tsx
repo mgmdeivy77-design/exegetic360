@@ -248,12 +248,12 @@ export function StageHeaderAndChecklist({
           </p>
         )}
 
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {stageId > 0 ? (
             <button
               type="button"
               onClick={() => onNavigateStage((stageId - 1) as StageId)}
-              className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 text-xs sm:text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-hairline)] rounded-xl bg-[var(--bg-surface)] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-hairline)] rounded-xl bg-[var(--bg-surface)] transition-colors whitespace-nowrap shrink-0"
             >
               <ChevronLeft className="h-4 w-4" />
               {STAGES[stageId - 1].dayLabel}
@@ -272,7 +272,7 @@ export function StageHeaderAndChecklist({
                   onNavigateStage((stageId + 1) as StageId);
                 }
               }}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 min-h-[44px] px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
                 isCurrentComplete && !isLocked
                   ? 'text-[var(--accent-contrast)] bg-[var(--accent)] hover:bg-[var(--accent-hover)]'
                   : 'text-[var(--text-muted)] bg-[var(--bg-subtle)] border border-[var(--border-hairline)] cursor-not-allowed opacity-75'

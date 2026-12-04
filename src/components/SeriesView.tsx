@@ -21,6 +21,7 @@ interface SeriesViewProps {
   onDuplicateSermon: (id: string) => void;
   onDeleteSermon: (id: string) => void;
   onImportSermons: (imported: SermonProject[]) => void;
+  onRestoreSampleSermon: () => void;
   onCreateNewSermon: () => void;
 }
 
@@ -33,6 +34,7 @@ export function SeriesView({
   onDuplicateSermon,
   onDeleteSermon,
   onImportSermons,
+  onRestoreSampleSermon,
   onCreateNewSermon,
 }: SeriesViewProps) {
   const [query, setQuery] = useState('');
@@ -87,7 +89,7 @@ export function SeriesView({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 py-6 sm:py-8 pb-24 md:pb-12 space-y-6 sm:space-y-8">
+    <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-6 py-6 sm:py-8 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12 space-y-6 sm:space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-6">
         <div>
           <p className="text-xs font-medium text-[var(--text-muted)]">
@@ -106,6 +108,7 @@ export function SeriesView({
           <ThemeSelector
             activeTheme={activeTheme}
             onSelectTheme={onSelectTheme}
+            menuAlign="responsive"
           />
           <input
             ref={fileInputRef}
@@ -122,14 +125,16 @@ export function SeriesView({
             <Upload className="h-3.5 w-3.5" />
             Importar JSON
           </button>
-          <button
-            type="button"
-            onClick={handleExportBackup}
-            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Exportar respaldo
-          </button>
+          {sermons.length > 0 && (
+            <button
+              type="button"
+              onClick={handleExportBackup}
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-medium rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Exportar respaldo
+            </button>
+          )}
         </div>
       </div>
 
@@ -139,24 +144,52 @@ export function SeriesView({
         </div>
       )}
 
-      {/* Search bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-muted)]" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar por título, pasaje, libro o serie..."
-            className="w-full min-h-[44px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] pl-10 pr-4 py-2 text-base sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
-          />
+      {sermons.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-muted)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Buscar por título, pasaje, libro o serie..."
+              className="w-full min-h-[44px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] pl-10 pr-4 py-2 text-base sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+            />
+          </div>
+          <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
+            {filtered.length} {filtered.length === 1 ? 'sermón' : 'sermones'}
+          </span>
         </div>
-        <span className="font-mono-tabular text-xs text-[var(--text-muted)]">
-          {filtered.length} {filtered.length === 1 ? 'sermón' : 'sermones'}
-        </span>
-      </div>
+      )}
 
-      {filtered.length === 0 ? (
+      {sermons.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 sm:p-12 text-center space-y-4">
+          <div className="space-y-1.5">
+            <h2 className="font-display text-xl font-semibold text-[var(--text-primary)]">
+              No tienes sermones activos
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
+              Comienza un nuevo sermón semanal desde cero o carga el estudio de ejemplo de Filipenses 2:1-11.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onCreateNewSermon}
+              className="min-h-[44px] px-5 py-2 text-xs font-semibold rounded-xl bg-[var(--accent)] text-[var(--accent-contrast)] hover:bg-[var(--accent-hover)] whitespace-nowrap"
+            >
+              Crear nuevo sermón
+            </button>
+            <button
+              type="button"
+              onClick={onRestoreSampleSermon}
+              className="min-h-[44px] px-4 py-2 text-xs font-medium rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap"
+            >
+              Cargar ejemplo (Filipenses 2)
+            </button>
+          </div>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border-strong)] p-10 text-center space-y-3">
           <p className="text-sm text-[var(--text-secondary)]">
             No se encontraron sermones con ese criterio.
@@ -212,7 +245,7 @@ export function SeriesView({
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <span className="font-mono-tabular text-xs text-[var(--text-muted)] mr-1">
                     {done}/{totalTasksCount} ({pct}%)
                   </span>
@@ -235,38 +268,37 @@ export function SeriesView({
                     <Copy className="h-4 w-4" />
                   </button>
 
-                  {sermons.length > 1 && (
-                    confirmDeleteId === item.id ? (
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDeleteSermon(item.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl bg-red-600 text-white hover:bg-red-700"
-                        >
-                          Confirmar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[40px] px-2.5 py-1.5 text-xs text-[var(--text-muted)]"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    ) : (
+                  {confirmDeleteId === item.id ? (
+                    <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
-                        title="Eliminar sermón"
-                        aria-label="Eliminar sermón"
-                        onClick={() => setConfirmDeleteId(item.id)}
-                        className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-red-500"
+                        onClick={() => {
+                          onDeleteSermon(item.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-xl bg-red-600 text-white hover:bg-red-700 whitespace-nowrap"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        Confirmar
                       </button>
-                    )
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="min-h-[40px] px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      title="Eliminar sermón"
+                      aria-label={`Eliminar sermón ${item.title}`}
+                      onClick={() => setConfirmDeleteId(item.id)}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-medium text-[var(--text-muted)] hover:border-red-500/40 hover:text-red-500 whitespace-nowrap"
+                    >
+                      <Trash2 className="h-4 w-4 shrink-0" />
+                      <span>Eliminar</span>
+                    </button>
                   )}
                 </div>
               </div>

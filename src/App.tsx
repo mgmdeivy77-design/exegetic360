@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {ChevronDown, ChevronUp, X} from 'lucide-react';
+import {ChevronDown, ChevronUp, Trash2, X} from 'lucide-react';
 import {DocumentView} from './components/DocumentView';
 import {ErrorBoundary} from './components/ErrorBoundary';
 import {Header} from './components/Header';
@@ -37,9 +37,9 @@ const STORAGE_KEY_THEME = 'exegetica_proceso_semanal_visual_theme_v1';
 function loadInitialSermons(): SermonProject[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SERMONS);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed.map((item) => normalizeSermon(item));
       }
     }
@@ -66,16 +66,17 @@ function AppContent({sermons, setSermons}: AppContentProps) {
   const [activeSermonId, setActiveSermonId] = useState<string>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
     if (saved && sermons.some((s) => s.id === saved)) return saved;
-    return sermons[0].id;
+    return sermons[0]?.id ?? '';
   });
   const [activeStage, setActiveStage] = useState<StageId>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
     const initial = sermons.find((s) => s.id === saved) ?? sermons[0];
-    return getMaxUnlockedStage(initial);
+    return initial ? getMaxUnlockedStage(initial) : 0;
   });
   const [activeView, setActiveView] = useState<AppView>('series');
   const [activeTheme, setActiveTheme] = useState<ThemeId>(loadInitialTheme);
   const [mobileMetaOpen, setMobileMetaOpen] = useState(false);
+  const [confirmDeleteWorkspace, setConfirmDeleteWorkspace] = useState(false);
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [newForm, setNewForm] = useState({
     title: '',
@@ -101,9 +102,20 @@ function AppContent({sermons, setSermons}: AppContentProps) {
     localStorage.setItem(STORAGE_KEY_ACTIVE, activeSermonId);
   }, [activeSermonId]);
 
+  useEffect(() => {
+    if (!isNewModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsNewModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isNewModalOpen]);
+
   const activeSermon =
-    sermons.find((s) => s.id === activeSermonId) ?? sermons[0];
-  const maxUnlockedStage = getMaxUnlockedStage(activeSermon);
+    sermons.find((s) => s.id === activeSermonId) ?? sermons[0] ?? null;
+  const maxUnlockedStage: StageId = activeSermon
+    ? getMaxUnlockedStage(activeSermon)
+    : 0;
 
   const handleSelectStage = (targetStage: StageId) => {
     setActiveStage(targetStage);
@@ -113,6 +125,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
     const target = sermons.find((s) => s.id === targetId);
     setActiveSermonId(targetId);
     setMobileMetaOpen(false);
+    setConfirmDeleteWorkspace(false);
     if (target) {
       setActiveStage(getMaxUnlockedStage(target));
     }
@@ -122,6 +135,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
   };
 
   const updateActiveSermon = (updater: (prev: SermonProject) => SermonProject) => {
+    if (!activeSermon) return;
     setSermons((prevList) =>
       prevList.map((item) => {
         if (item.id !== activeSermon.id) return item;
@@ -134,6 +148,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
   };
 
   const handleToggleTask = (code: string) => {
+    if (!activeSermon) return;
     const ownerStage = STAGES.find((s) => s.tasks.some((t) => t.code === code));
     if (ownerStage && ownerStage.id > maxUnlockedStage) return;
     updateActiveSermon((prev) => ({
@@ -146,7 +161,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
   };
 
   const handleToggleMilestone = (stageId: StageId) => {
-    if (stageId > maxUnlockedStage) return;
+    if (!activeSermon || stageId > maxUnlockedStage) return;
     updateActiveSermon((prev) => ({
       ...prev,
       reachedMilestones: {
@@ -168,6 +183,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
     setSermons((prev) => [created, ...prev]);
     setActiveSermonId(created.id);
     setActiveStage(0);
+    setConfirmDeleteWorkspace(false);
     setActiveView('workspace');
     setIsNewModalOpen(false);
     setNewForm({
@@ -180,6 +196,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
   };
 
   const handleCreateSermonFromPericope = (pericope: SeriesPericope) => {
+    if (!activeSermon) return;
     if (pericope.linkedSermonId) {
       const linked = sermons.find((s) => s.id === pericope.linkedSermonId);
       if (linked) {
@@ -249,15 +266,32 @@ function AppContent({sermons, setSermons}: AppContentProps) {
   };
 
   const handleDeleteSermon = (id: string) => {
+    setConfirmDeleteWorkspace(false);
+    setMobileMetaOpen(false);
     setSermons((prev) => {
       const remaining = prev.filter((s) => s.id !== id);
-      if (remaining.length === 0) return prev;
-      if (activeSermonId === id) {
+      if (remaining.length === 0) {
+        setActiveSermonId('');
+        setActiveStage(0);
+      } else if (activeSermonId === id || !remaining.some((s) => s.id === activeSermonId)) {
         setActiveSermonId(remaining[0].id);
         setActiveStage(getMaxUnlockedStage(remaining[0]));
       }
       return remaining;
     });
+  };
+
+  const handleRestoreSampleSermon = () => {
+    const sample = normalizeSermon({
+      ...INITIAL_SAMPLE_SERMON,
+      id: sermons.some((s) => s.id === INITIAL_SAMPLE_SERMON.id)
+        ? `sample-${Date.now()}`
+        : INITIAL_SAMPLE_SERMON.id,
+      updatedAt: new Date().toISOString(),
+    });
+    setSermons((prev) => [sample, ...prev]);
+    setActiveSermonId(sample.id);
+    setActiveStage(getMaxUnlockedStage(sample));
   };
 
   const handleImportSermons = (imported: SermonProject[]) => {
@@ -266,6 +300,10 @@ function AppContent({sermons, setSermons}: AppContentProps) {
       const normalized = imported
         .filter((s) => !existingIds.has(s.id))
         .map((item) => normalizeSermon(item));
+      if (normalized.length > 0 && !activeSermonId) {
+        setActiveSermonId(normalized[0].id);
+        setActiveStage(getMaxUnlockedStage(normalized[0]));
+      }
       return [...normalized, ...prev];
     });
   };
@@ -278,7 +316,41 @@ function AppContent({sermons, setSermons}: AppContentProps) {
         onCreateNewSermon={() => setIsNewModalOpen(true)}
       />
 
-      {activeView === 'pulpit' && (
+      {/* Offline Connectivity Indicator (in-flow so it never overlaps buttons) */}
+      <OfflineBanner />
+
+      {activeView !== 'series' && !activeSermon && (
+        <div className="mx-auto w-full max-w-[760px] flex-1 px-4 sm:px-6 py-12 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12">
+          <div className="rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] p-8 sm:p-12 text-center space-y-4">
+            <div className="space-y-1.5">
+              <h1 className="font-display text-2xl font-semibold text-[var(--text-primary)]">
+                No hay ningún sermón seleccionado
+              </h1>
+              <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
+                Crea un nuevo sermón semanal para comenzar tu estudio o carga el ejemplo de Filipenses 2:1-11.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsNewModalOpen(true)}
+                className="min-h-[44px] px-5 py-2 text-xs font-semibold rounded-xl bg-[var(--accent)] text-[var(--accent-contrast)] hover:bg-[var(--accent-hover)] whitespace-nowrap"
+              >
+                Crear nuevo sermón
+              </button>
+              <button
+                type="button"
+                onClick={handleRestoreSampleSermon}
+                className="min-h-[44px] px-4 py-2 text-xs font-medium rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] whitespace-nowrap"
+              >
+                Cargar ejemplo (Filipenses 2)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeView === 'pulpit' && activeSermon && (
         <PulpitMode
           sermon={activeSermon}
           onExit={() => setActiveView('workspace')}
@@ -288,24 +360,27 @@ function AppContent({sermons, setSermons}: AppContentProps) {
       {activeView === 'series' && (
         <SeriesView
           sermons={sermons}
-          activeSermonId={activeSermon.id}
+          activeSermonId={activeSermon?.id ?? ''}
           activeTheme={activeTheme}
           onSelectTheme={setActiveTheme}
           onSelectSermon={(id) => selectSermonAndSyncStage(id, true)}
           onDuplicateSermon={handleDuplicateSermon}
           onDeleteSermon={handleDeleteSermon}
           onImportSermons={handleImportSermons}
+          onRestoreSampleSermon={handleRestoreSampleSermon}
           onCreateNewSermon={() => setIsNewModalOpen(true)}
         />
       )}
 
-      {activeView === 'document' && <DocumentView sermon={activeSermon} />}
+      {activeView === 'document' && activeSermon && (
+        <DocumentView sermon={activeSermon} />
+      )}
 
-      {activeView === 'workspace' && (
-        <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 py-4 sm:py-6 pb-24 md:pb-12 space-y-5 sm:space-y-6">
+      {activeView === 'workspace' && activeSermon && (
+        <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 sm:px-6 py-4 sm:py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12 space-y-5 sm:space-y-6">
           {/* Workspace Context & Controls Bar */}
           <div className="border-b border-[var(--border-hairline)] pb-4 space-y-3">
-            {/* Compact top utility row on mobile + theme/PWA controls */}
+            {/* Compact top utility row on mobile + theme/PWA/delete controls */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <button
                 type="button"
@@ -331,12 +406,46 @@ function AppContent({sermons, setSermons}: AppContentProps) {
                 Mesa de estudio semanal
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
                 <PWAInstallButton />
                 <ThemeSelector
                   activeTheme={activeTheme}
                   onSelectTheme={setActiveTheme}
+                  menuAlign="right"
                 />
+
+                {confirmDeleteWorkspace ? (
+                  <div className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-2 py-1">
+                    <span className="text-[11px] font-medium text-red-600 dark:text-red-300 px-1 whitespace-nowrap">
+                      ¿Eliminar?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSermon(activeSermon.id)}
+                      className="min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-md bg-red-600 text-white hover:bg-red-700 whitespace-nowrap"
+                    >
+                      Confirmar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteWorkspace(false)}
+                      className="min-h-[32px] px-2 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] whitespace-nowrap"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    title="Eliminar este sermón"
+                    aria-label="Eliminar este sermón"
+                    onClick={() => setConfirmDeleteWorkspace(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 text-xs font-medium rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-red-500/40 hover:text-red-500 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Eliminar</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -344,9 +453,9 @@ function AppContent({sermons, setSermons}: AppContentProps) {
             <div
               className={`${
                 mobileMetaOpen ? 'grid' : 'hidden lg:grid'
-              } grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1`}
+              } grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-1`}
             >
-              <div>
+              <div className="lg:col-span-3 min-w-0">
                 <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                   Sermón activo
                 </label>
@@ -364,7 +473,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
                 </select>
               </div>
 
-              <div>
+              <div className="lg:col-span-3 min-w-0">
                 <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                   Título del sermón
                 </label>
@@ -378,7 +487,7 @@ function AppContent({sermons, setSermons}: AppContentProps) {
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-2 min-w-0">
                 <label className="block text-[11px] font-medium text-[var(--text-muted)]">
                   Pasaje / Perícopa
                 </label>
@@ -393,35 +502,39 @@ function AppContent({sermons, setSermons}: AppContentProps) {
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-2 min-w-0">
                 <label className="block text-[11px] font-medium text-[var(--text-muted)]">
-                  Serie y fecha del domingo
+                  Serie
                 </label>
-                <div className="mt-1 flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={activeSermon.seriesName}
-                    onChange={(e) =>
-                      updateActiveSermon((prev) => ({...prev, seriesName: e.target.value}))
-                    }
-                    placeholder="Serie"
-                    className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-base sm:text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                  />
-                  <input
-                    type="date"
-                    value={activeSermon.targetDate}
-                    onChange={(e) =>
-                      updateActiveSermon((prev) => ({...prev, targetDate: e.target.value}))
-                    }
-                    className="min-h-[42px] font-mono-tabular w-[132px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                  />
-                </div>
+                <input
+                  type="text"
+                  value={activeSermon.seriesName}
+                  onChange={(e) =>
+                    updateActiveSermon((prev) => ({...prev, seriesName: e.target.value}))
+                  }
+                  placeholder="Nombre de la serie"
+                  className="mt-1 min-h-[42px] w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-base sm:text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-2 min-w-0">
+                <label className="block text-[11px] font-medium text-[var(--text-muted)]">
+                  Domingo de predicación
+                </label>
+                <input
+                  type="date"
+                  value={activeSermon.targetDate}
+                  onChange={(e) =>
+                    updateActiveSermon((prev) => ({...prev, targetDate: e.target.value}))
+                  }
+                  className="mt-1 min-h-[42px] font-mono-tabular w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-base sm:text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+                />
               </div>
             </div>
           </div>
 
           {/* Two-column Workspace: Stage Sidebar (Carousel on mobile) + Active Workbench */}
-          <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 items-start">
+          <div className="flex flex-col lg:flex-row gap-6 xl:gap-8 items-start">
             <StageSidebar
               sermon={activeSermon}
               activeStage={activeStage}
@@ -500,18 +613,23 @@ function AppContent({sermons, setSermons}: AppContentProps) {
         onChangeView={setActiveView}
       />
 
-      {/* Offline Connectivity Indicator */}
-      <OfflineBanner />
-
       {/* Modal: Nuevo sermón */}
       {isNewModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="new-sermon-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsNewModalOpen(false);
+          }}
           className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-black/50 backdrop-blur-sm"
         >
-          <div className="flex min-h-full items-start sm:items-center justify-center p-3 pt-4 pb-12 sm:p-4">
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsNewModalOpen(false);
+            }}
+            className="flex min-h-full items-start sm:items-center justify-center p-3 pt-4 pb-12 sm:p-4"
+          >
             <div className="w-full max-w-lg rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-5 shadow-2xl">
               <div className="flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-3">
                 <h2
